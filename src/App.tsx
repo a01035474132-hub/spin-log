@@ -6,6 +6,29 @@ import { LobbyView } from './components/LobbyView';
 import { StudioView } from './components/StudioView';
 import { useVinylAudio } from './hooks/useVinylAudio';
 
+const LOCAL_REVIEWS_KEY = 'spinlog_reviews_v1';
+
+function readLocalReviews(): Record<string, Review[]> {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_REVIEWS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, Review[]>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalReviews(map: Record<string, Review[]>) {
+  try {
+    window.localStorage.setItem(LOCAL_REVIEWS_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export default function App() {
   const [mode, setMode] = useState<'lobby' | 'studio'>('lobby');
   const [genreFilter, setGenreFilter] = useState<GenreGroup>('ALL');
@@ -19,8 +42,10 @@ export default function App() {
   const [currentTrackIndex, setCurrentTrackIndex] = useState<number>(0);
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
 
-  // Server-persisted reviews map (user-submitted reviews prepended to curated album reviews)
-  const [serverReviewsMap, setServerReviewsMap] = useState<Record<string, Review[]>>({});
+  // Persisted reviews map (hydrated from localStorage and synced with /api/reviews when available)
+  const [serverReviewsMap, setServerReviewsMap] = useState<Record<string, Review[]>>(() =>
+    typeof window !== 'undefined' ? readLocalReviews() : {}
+  );
 
   // Toast feedback
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -35,19 +60,21 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [toastMessage]);
 
-  // Fetch persisted community reviews on mount
+  // Fetch persisted community reviews from Express server if running full-stack
   useEffect(() => {
     let active = true;
     async function loadReviews() {
       try {
         const res = await fetch('/api/reviews');
-        if (!res.ok) return;
+        const contentType = res.headers.get('content-type') || '';
+        if (!res.ok || !contentType.includes('application/json')) return;
         const data = (await res.json()) as Record<string, Review[]>;
         if (active && data && typeof data === 'object') {
           setServerReviewsMap(data);
+          writeLocalReviews(data);
         }
       } catch {
-        // Non-blocking fallback to curated reviews
+        // Static hosting (GitHub Pages) uses localStorage
       }
     }
     void loadReviews();
@@ -191,17 +218,22 @@ export default function App() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
         });
-        if (!res.ok) {
-          throw new Error('Failed to save review');
+        const contentType = res.headers.get('content-type') || '';
+        if (!res.ok || !contentType.includes('application/json')) {
+          throw new Error('Static hosting fallback');
         }
         const saved = (await res.json()) as Review;
-        setServerReviewsMap((prev) => ({
-          ...prev,
-          [albumId]: [saved, ...(prev[albumId] ?? [])],
-        }));
+        setServerReviewsMap((prev) => {
+          const next = {
+            ...prev,
+            [albumId]: [saved, ...(prev[albumId] ?? [])],
+          };
+          writeLocalReviews(next);
+          return next;
+        });
         showToast('평점과 감상평이 아카이브에 등록되었습니다.');
       } catch {
-        // Graceful local fallback if server write fails
+        // Persist in localStorage on GitHub Pages static hosting
         const localReview: Review = {
           id: `local-${Date.now()}`,
           user: payload.user,
@@ -210,10 +242,14 @@ export default function App() {
           comment: payload.comment,
           date: '방금 전',
         };
-        setServerReviewsMap((prev) => ({
-          ...prev,
-          [albumId]: [localReview, ...(prev[albumId] ?? [])],
-        }));
+        setServerReviewsMap((prev) => {
+          const next = {
+            ...prev,
+            [albumId]: [localReview, ...(prev[albumId] ?? [])],
+          };
+          writeLocalReviews(next);
+          return next;
+        });
         showToast('평점과 감상평이 등록되었습니다.');
       }
     },

@@ -3,6 +3,7 @@ import { RefreshCw, Star } from 'lucide-react';
 import { Album, DetailTab, LyricsResponse, Review, Track } from '../types/album';
 import { AlbumCoverArt } from './AlbumCoverArt';
 import { TurntablePlayer } from './TurntablePlayer';
+import { fetchInAppLyrics } from '../utils/lyricsClient';
 
 interface StudioViewProps {
   album: Album;
@@ -88,18 +89,14 @@ export function StudioView({
       setLyricsError(null);
 
       try {
-        const params = new URLSearchParams({
-          artist: album.artist,
-          artistEn: album.artist_en,
-          title: currentTrack.title,
-        });
-        const res = await fetch(`/api/lyrics?${params.toString()}`, {
-          signal: controller.signal,
-        });
-        if (!res.ok) {
-          throw new Error('가사 데이터를 불러오지 못했습니다.');
-        }
-        const json = (await res.json()) as LyricsResponse;
+        const json = await fetchInAppLyrics(
+          {
+            artist: album.artist,
+            artistEn: album.artist_en,
+            title: currentTrack.title,
+          },
+          controller.signal
+        );
         if (!cancelled) {
           setLyricsData(json);
         }
