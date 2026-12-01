@@ -1,0 +1,2057 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SPIN:LOG — 재생 버튼을 누르기 전, 먼저 앨범을 꺼내 들어보세요</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Pretendard', 'Noto Sans KR', 'sans-serif'],
+            serif: ['Cormorant Garamond', 'serif'],
+          },
+          colors: {
+            bgBase: '#0B0B0E',
+            bgSurface: '#131318',
+            bgElevated: '#1B1B22',
+            amberAccent: '#E5A93C',
+            amberSoft: 'rgba(229, 169, 60, 0.14)',
+            textPrimary: '#F4F4F6',
+            textSecondary: '#9CA3AF',
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background-color: #0B0B0E;
+      color: #F4F4F6;
+      font-family: 'Pretendard', 'Noto Sans KR', sans-serif;
+      overflow-x: hidden;
+      margin: 0;
+    }
+
+    .noise-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 50;
+      opacity: 0.028;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+    }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: #0B0B0E; }
+    ::-webkit-scrollbar-thumb { background: #27272F; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #E5A93C; }
+
+    /* Realistic Vinyl Disc Grooves & Light Sheen */
+    .vinyl-disc {
+      border-radius: 50%;
+      position: relative;
+      background-blend-mode: overlay, normal;
+      box-shadow:
+        0 22px 48px rgba(0, 0, 0, 0.8),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+    }
+
+    .vinyl-grooves {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle at center,
+          transparent 0%,
+          transparent 28%,
+          rgba(255,255,255,0.04) 29%,
+          transparent 30%,
+          rgba(0,0,0,0.45) 31%,
+          transparent 33%,
+          rgba(255,255,255,0.05) 45%,
+          rgba(0,0,0,0.4) 47%,
+          transparent 49%,
+          rgba(255,255,255,0.04) 63%,
+          rgba(0,0,0,0.45) 65%,
+          transparent 67%,
+          rgba(255,255,255,0.05) 81%,
+          rgba(0,0,0,0.45) 83%,
+          transparent 85%,
+          rgba(255,255,255,0.06) 96%,
+          rgba(0,0,0,0.6) 100%
+        ),
+        repeating-radial-gradient(
+          circle at center,
+          rgba(255, 255, 255, 0.035) 0px,
+          rgba(255, 255, 255, 0.035) 1px,
+          rgba(0, 0, 0, 0.22) 2px,
+          rgba(0, 0, 0, 0.22) 3px
+        );
+      pointer-events: none;
+    }
+
+    .vinyl-sheen {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: conic-gradient(
+        from 35deg,
+        transparent 0deg,
+        rgba(255, 255, 255, 0.16) 22deg,
+        transparent 48deg,
+        transparent 180deg,
+        rgba(255, 255, 255, 0.14) 202deg,
+        transparent 230deg,
+        transparent 360deg
+      );
+      pointer-events: none;
+    }
+
+    @keyframes spinVinyl {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    .spinning { animation: spinVinyl 2.8s linear infinite; }
+    .paused-spin { animation: spinVinyl 2.8s linear infinite; animation-play-state: paused; }
+
+    /* 3D Carousel Stage */
+    .carousel-stage {
+      perspective: 1500px;
+      transform-style: preserve-3d;
+    }
+
+    .lp-crate-item {
+      position: absolute;
+      transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1),
+                  opacity 0.5s ease,
+                  filter 0.5s ease;
+      transform-style: preserve-3d;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .lp-vinyl-peek {
+      transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+      transform: translateX(25%) rotate(0deg);
+    }
+
+    .lp-crate-item.is-center:hover .lp-vinyl-peek {
+      transform: translateX(48%) rotate(28deg);
+    }
+
+    .lp-crate-item.is-center:hover .lp-sleeve {
+      transform: translateX(-8%) rotateY(-6deg);
+    }
+
+    .lp-sleeve {
+      transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.4s ease;
+      box-shadow: 0 24px 50px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.1);
+    }
+
+    .tonearm-assembly {
+      transform-origin: 78% 18%;
+      transition: transform 0.85s cubic-bezier(0.34, 1.3, 0.64, 1);
+    }
+
+    .view-panel {
+      transition: opacity 0.4s ease, transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .view-hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(12px) scale(0.99);
+      position: absolute;
+      inset: 0;
+    }
+    .view-visible {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0) scale(1);
+      position: relative;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-amberAccent selection:text-bgBase">
+  <div class="noise-overlay"></div>
+
+  <!-- Top Navigation Header -->
+  <header class="w-full border-b border-white/[0.08] bg-bgBase/85 backdrop-blur-xl sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <!-- Brand Logo -->
+      <div class="flex items-center gap-3 cursor-pointer group shrink-0" onclick="goHome()">
+        <div class="w-9 h-9 rounded-full bg-bgElevated border border-white/15 flex items-center justify-center relative group-hover:border-amberAccent/70 transition-colors">
+          <div class="w-3.5 h-3.5 rounded-full border-2 border-amberAccent"></div>
+          <div class="w-1 h-1 rounded-full bg-amberAccent absolute"></div>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-serif text-xl sm:text-2xl font-bold tracking-wider text-textPrimary">SPIN:LOG</span>
+            <span class="text-[10px] uppercase tracking-widest px-1.5 py-0.5 rounded bg-amberSoft text-amberAccent font-semibold">15 LPs</span>
+          </div>
+          <p class="hidden lg:block text-[11px] text-textSecondary">재생 버튼을 누르기 전, 먼저 앨범을 꺼내 들어보세요.</p>
+        </div>
+      </div>
+
+      <!-- Real-time Search Input (Lobby) -->
+      <div id="lobbySearchWrap" class="flex-1 max-w-md mx-2">
+        <div class="relative">
+          <svg class="w-4 h-4 text-textSecondary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z"/>
+          </svg>
+          <input
+            id="searchInput"
+            type="text"
+            oninput="handleSearch(this.value)"
+            placeholder="앨범명, 아티스트, 수록곡으로 디깅..."
+            class="w-full pl-9 pr-8 py-2 rounded-full bg-bgSurface border border-white/10 text-xs sm:text-sm text-textPrimary placeholder-textSecondary/60 focus:outline-none focus:border-amberAccent/60 transition-all"
+          />
+          <button id="clearSearchBtn" onclick="clearSearch()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-textSecondary hover:text-textPrimary text-xs px-1">✕</button>
+        </div>
+      </div>
+
+      <!-- Sort Selector (Lobby) -->
+      <div id="lobbySortWrap" class="hidden sm:flex items-center gap-2 shrink-0">
+        <select id="sortSelect" onchange="handleSort(this.value)" class="px-3 py-2 rounded-full bg-bgSurface border border-white/10 text-xs text-textSecondary focus:outline-none focus:border-amberAccent cursor-pointer">
+          <option value="CURATED">큐레이션순</option>
+          <option value="NEWEST">최신 발매순</option>
+          <option value="OLDEST">오래된 명반순</option>
+          <option value="RATING">평점 높은순</option>
+          <option value="TITLE">앨범 가나다순</option>
+        </select>
+      </div>
+
+      <!-- Back Button (Studio View) -->
+      <button id="backToCrateBtn" onclick="goHome()" class="hidden items-center gap-2 px-4 py-2 rounded-full bg-bgSurface hover:bg-bgElevated border border-white/10 text-xs sm:text-sm font-medium text-textPrimary transition-all">
+        <span>←</span>
+        <span>LP 크레이트로 돌아가기</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 relative w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 flex flex-col justify-center">
+
+    <!-- =========================================================
+         VIEW 1: MAIN LOBBY (FILTERING + 3D LP CRATE CAROUSEL)
+    ========================================================== -->
+    <section id="lobbyView" class="view-panel view-visible flex flex-col items-center justify-between min-h-[calc(100vh-7.5rem)] gap-3">
+
+      <!-- Multi-dimensional Filter Bar (Genre + Artist Chips) -->
+      <div class="w-full flex flex-col gap-2 bg-bgSurface/60 border border-white/[0.06] rounded-2xl p-3">
+        <!-- Row 1: Genre Tabs & Result Count -->
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar" id="genreFilterGroup">
+            <button data-genre="ALL" class="genre-btn px-3 py-1 rounded-full text-xs font-semibold bg-amberAccent text-bgBase transition-all">전체 장르</button>
+            <button data-genre="HIPHOP" class="genre-btn px-3 py-1 rounded-full text-xs font-medium bg-bgElevated text-textSecondary hover:text-textPrimary border border-white/[0.06] transition-all">힙합 · 재즈힙합</button>
+            <button data-genre="INDIE" class="genre-btn px-3 py-1 rounded-full text-xs font-medium bg-bgElevated text-textSecondary hover:text-textPrimary border border-white/[0.06] transition-all">인디 록 · 포크</button>
+            <button data-genre="KPOP" class="genre-btn px-3 py-1 rounded-full text-xs font-medium bg-bgElevated text-textSecondary hover:text-textPrimary border border-white/[0.06] transition-all">K-POP</button>
+          </div>
+          <span id="filteredCountBadge" class="text-[11px] font-mono text-textSecondary px-2">총 15장의 LP</span>
+        </div>
+
+        <!-- Row 2: Artist Quick-Filter Chips -->
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1 border-t border-white/[0.05]" id="artistFilterGroup">
+          <!-- Artist buttons injected by JS -->
+        </div>
+      </div>
+
+      <!-- 3D LP Crate Carousel Stage -->
+      <div id="carouselContainer" class="carousel-stage relative w-full h-[320px] sm:h-[385px] flex items-center justify-center my-1 overflow-visible">
+        <!-- LP items injected by JS -->
+      </div>
+
+      <!-- Empty Filter State -->
+      <div id="emptyFilterState" class="hidden flex-col items-center justify-center py-14 text-center">
+        <p class="text-base font-medium text-textPrimary mb-1">조건에 맞는 LP 앨범이 없습니다.</p>
+        <p class="text-xs text-textSecondary mb-4">검색어나 아티스트·장르 필터를 초기화해 보세요.</p>
+        <button onclick="resetAllFilters()" class="px-4 py-2 rounded-full bg-amberAccent text-bgBase text-xs font-semibold">전체 15장 다시 보기</button>
+      </div>
+
+      <!-- Bottom Active Album Summary Card & Slide Controls -->
+      <div id="lobbyBottomBar" class="w-full max-w-3xl mx-auto flex flex-col items-center gap-3">
+        <div class="w-full bg-bgSurface/90 backdrop-blur-md border border-white/[0.08] rounded-2xl p-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div class="text-center sm:text-left min-w-0">
+            <div class="flex items-center justify-center sm:justify-start gap-2 mb-1">
+              <span id="lobbyYearBadge" class="text-xs font-mono px-2 py-0.5 rounded bg-amberSoft text-amberAccent font-semibold">2010</span>
+              <span id="lobbyGenreText" class="text-xs text-textSecondary truncate">힙합 · 재즈 힙합</span>
+              <span id="lobbyRatingBadge" class="text-xs font-mono text-amberAccent">★ 4.9</span>
+            </div>
+            <h2 id="lobbyTitle" class="text-xl sm:text-2xl font-bold text-textPrimary tracking-tight truncate">Lifes Like</h2>
+            <p id="lobbyArtist" class="text-xs sm:text-sm text-textSecondary mt-0.5 truncate">재지팩트 (Jazzyfact) · 14 Tracks</p>
+          </div>
+
+          <div class="flex items-center gap-2.5 shrink-0">
+            <button onclick="openSelectedAlbum()" class="px-5 py-2.5 rounded-xl bg-amberAccent hover:bg-amber-400 text-bgBase font-semibold text-xs sm:text-sm transition-all shadow-lg shadow-amberAccent/15 flex items-center gap-2">
+              <span>앨범 꺼내보기</span>
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Carousel Navigation Controls -->
+        <div class="flex items-center gap-3">
+          <button onclick="prevAlbum()" aria-label="이전 LP" class="w-9 h-9 rounded-full bg-bgSurface hover:bg-bgElevated border border-white/10 flex items-center justify-center text-textPrimary transition-all active:scale-95">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+          </button>
+
+          <div id="carouselDots" class="flex items-center gap-1.5 max-w-[240px] sm:max-w-none overflow-x-auto no-scrollbar py-1">
+            <!-- Dots injected by JS -->
+          </div>
+
+          <button onclick="nextAlbum()" aria-label="다음 LP" class="w-9 h-9 rounded-full bg-bgSurface hover:bg-bgElevated border border-white/10 flex items-center justify-center text-textPrimary transition-all active:scale-95">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         VIEW 2: ALBUM STUDIO VIEW (TURNTABLE + LINER NOTES + REVIEWS)
+    ========================================================== -->
+    <section id="studioView" class="view-panel view-hidden w-full">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- LEFT COLUMN: INTERACTIVE VIRTUAL TURNTABLE (5 cols) -->
+        <div class="lg:col-span-5 bg-bgSurface/90 border border-white/[0.08] rounded-3xl p-5 sm:p-6 flex flex-col items-center relative overflow-hidden shadow-2xl">
+          <div class="w-full flex items-center justify-between mb-3">
+            <div class="flex items-center gap-2">
+              <span id="turntableStatusDot" class="w-2 h-2 rounded-full bg-amberAccent animate-pulse"></span>
+              <span id="turntableStatusText" class="text-[11px] font-mono uppercase tracking-wider text-textSecondary">33 ⅓ RPM · SPINNING</span>
+            </div>
+            <!-- Side A / Side B Switcher -->
+            <div class="inline-flex rounded-full bg-bgBase p-1 border border-white/[0.07]">
+              <button id="sideABtn" onclick="switchSide('A')" class="px-3 py-1 rounded-full text-xs font-semibold transition-all bg-amberAccent text-bgBase">SIDE A</button>
+              <button id="sideBBtn" onclick="switchSide('B')" class="px-3 py-1 rounded-full text-xs font-semibold transition-all text-textSecondary hover:text-textPrimary">SIDE B</button>
+            </div>
+          </div>
+
+          <!-- Turntable Platter & Tonearm -->
+          <div class="relative w-full max-w-[300px] aspect-square my-1 flex items-center justify-center">
+            <div class="absolute inset-1 rounded-full bg-gradient-to-br from-[#23232A] to-[#101014] border border-white/10 shadow-[inset_0_2px_12px_rgba(0,0,0,0.9)]"></div>
+
+            <!-- Spinning Custom Vinyl Record -->
+            <div id="studioVinyl" class="vinyl-disc spinning w-[88%] h-[88%] flex items-center justify-center relative">
+              <div class="vinyl-grooves"></div>
+              <div class="vinyl-sheen"></div>
+              <!-- Center Record Label -->
+              <div id="studioVinylLabel" class="w-[34%] h-[34%] rounded-full border-4 border-black/40 flex flex-col items-center justify-center text-center p-2 shadow-inner relative overflow-hidden z-10">
+                <span id="labelSideText" class="text-[8px] font-mono uppercase tracking-widest opacity-80">SIDE A</span>
+                <p id="labelAlbumTitle" class="text-[10px] font-bold leading-tight line-clamp-2 mt-0.5">Lifes Like</p>
+                <span id="labelArtistName" class="text-[8px] opacity-75 mt-0.5 truncate max-w-full">Jazzyfact</span>
+                <div class="w-3 h-3 rounded-full bg-bgBase border border-white/20 absolute shadow-inner"></div>
+              </div>
+            </div>
+
+            <!-- Tonearm SVG -->
+            <div id="tonearmAssembly" class="tonearm-assembly absolute inset-0 pointer-events-none z-20" style="transform: rotate(22deg);">
+              <svg viewBox="0 0 300 300" class="w-full h-full drop-shadow-[0_10px_12px_rgba(0,0,0,0.85)]">
+                <circle cx="234" cy="54" r="22" fill="#1C1C22" stroke="#3F3F46" stroke-width="2"/>
+                <circle cx="234" cy="54" r="12" fill="#27272A" stroke="#E5A93C" stroke-width="1.5"/>
+                <circle cx="234" cy="54" r="4" fill="#E5A93C"/>
+                <rect x="225" y="18" width="18" height="16" rx="3" fill="#3F3F46" stroke="#71717A" stroke-width="1"/>
+                <path d="M 234 54 L 226 125 Q 222 155 202 178 L 184 198" fill="none" stroke="#D4D4D8" stroke-width="4.5" stroke-linecap="round"/>
+                <path d="M 234 54 L 226 125 Q 222 155 202 178 L 184 198" fill="none" stroke="#FFFFFF" stroke-width="1.2" stroke-linecap="round" opacity="0.5"/>
+                <g transform="translate(184, 198) rotate(38)">
+                  <rect x="-5" y="-2" width="10" height="22" rx="2" fill="#18181B" stroke="#E5A93C" stroke-width="1.2"/>
+                  <line x1="6" y1="4" x2="11" y2="9" stroke="#E5A93C" stroke-width="1.5" stroke-linecap="round"/>
+                </g>
+              </svg>
+            </div>
+          </div>
+
+          <!-- Now Spinning Track Info -->
+          <div class="w-full text-center mt-2 mb-3 px-2">
+            <p class="text-[11px] uppercase tracking-widest text-amberAccent font-medium" id="nowPlayingTrackMeta">SIDE A · TRACK 01</p>
+            <h3 id="nowPlayingTrackTitle" class="text-base sm:text-lg font-bold text-textPrimary mt-0.5 truncate">A Tribe Called Jazzyfact</h3>
+            <p id="nowPlayingTrackCredits" class="text-xs text-textSecondary mt-0.5 truncate">작사: Beenzino · 작곡/편곡: Shimmy Twice</p>
+          </div>
+
+          <!-- Playback & Ambient Vinyl Crackle Controls -->
+          <div class="w-full flex items-center justify-between gap-2 pt-3 border-t border-white/[0.07]">
+            <button id="audioSoundBtn" onclick="toggleAmbientAudio()" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-bgBase hover:bg-bgElevated border border-white/10 text-xs text-textSecondary transition-all" title="Web Audio API 아날로그 바이닐 사운드">
+              <span id="audioIcon">🔇</span>
+              <span id="audioBtnLabel" class="hidden sm:inline">바이닐 사운드</span>
+            </button>
+
+            <div class="flex items-center gap-2.5">
+              <button onclick="prevTrack()" class="w-9 h-9 rounded-full bg-bgBase hover:bg-bgElevated border border-white/10 flex items-center justify-center text-textPrimary transition-all" title="이전 트랙">
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+              </button>
+
+              <button id="playPauseBtn" onclick="togglePlayPause()" class="w-11 h-11 rounded-full bg-amberAccent hover:bg-amber-400 text-bgBase flex items-center justify-center shadow-lg shadow-amberAccent/20 transition-all active:scale-95" title="재생 / 일시정지">
+                <svg id="pauseIcon" class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+                <svg id="playIcon" class="w-5 h-5 hidden ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+              </button>
+
+              <button onclick="nextTrack()" class="w-9 h-9 rounded-full bg-bgBase hover:bg-bgElevated border border-white/10 flex items-center justify-center text-textPrimary transition-all" title="다음 트랙">
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+              </button>
+            </div>
+
+            <span id="vinylColorName" class="font-mono text-[10px] px-2.5 py-1.5 rounded-lg bg-bgBase border border-white/[0.06] text-textSecondary truncate max-w-[115px]">Warm Beige</span>
+          </div>
+        </div>
+
+        <!-- RIGHT COLUMN: COMPREHENSIVE ALBUM DETAILS (7 cols) -->
+        <div class="lg:col-span-7 bg-bgSurface/90 border border-white/[0.08] rounded-3xl p-5 sm:p-6 flex flex-col min-h-[560px]">
+          <!-- Album Header Info -->
+          <div class="flex flex-col sm:flex-row gap-4 pb-5 border-b border-white/[0.08]">
+            <div id="studioCoverArt" class="w-24 h-24 sm:w-28 sm:h-28 rounded-xl shrink-0 shadow-xl border border-white/10 overflow-hidden relative">
+              <!-- Populated by JS -->
+            </div>
+
+            <div class="flex-1 min-w-0">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+                <div class="flex items-center gap-2">
+                  <span id="studioYear" class="text-xs font-mono px-2 py-0.5 rounded bg-amberSoft text-amberAccent font-semibold">2010</span>
+                  <span id="studioGenres" class="text-xs text-textSecondary">힙합 · 재즈 힙합</span>
+                </div>
+                <!-- Average Rating Display -->
+                <div class="flex items-center gap-1.5 bg-bgBase px-2.5 py-1 rounded-full border border-white/[0.07]">
+                  <span class="text-amberAccent text-xs">★</span>
+                  <span id="studioAvgRating" class="text-xs font-bold text-textPrimary">4.9</span>
+                  <span class="text-[11px] text-textSecondary">/ 5.0</span>
+                </div>
+              </div>
+              <h2 id="studioTitle" class="text-2xl sm:text-3xl font-bold text-textPrimary tracking-tight truncate">Lifes Like</h2>
+              <p id="studioArtist" class="text-sm text-textSecondary font-medium mt-0.5">재지팩트 (Jazzyfact)</p>
+              <p id="studioMainCredits" class="text-xs text-textSecondary/80 mt-2">총괄 프로듀싱: Shimmy Twice · 작사/랩: Beenzino</p>
+            </div>
+          </div>
+
+          <!-- 3-Tab Navigation: Tracks & Lyrics | Album Interpretation | Rating & Comments -->
+          <div class="flex items-center gap-1.5 sm:gap-2 my-4 border-b border-white/[0.07] pb-3 overflow-x-auto no-scrollbar">
+            <button id="tabTracksBtn" onclick="switchDetailTab('tracks')" class="detail-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all bg-bgElevated text-amberAccent border border-amberAccent/30 whitespace-nowrap">
+              수록곡 & 가사/크레딧
+            </button>
+            <button id="tabStoryBtn" onclick="switchDetailTab('story')" class="detail-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all text-textSecondary hover:text-textPrimary whitespace-nowrap">
+              앨범 해석 & 서사
+            </button>
+            <button id="tabReviewsBtn" onclick="switchDetailTab('reviews')" class="detail-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all text-textSecondary hover:text-textPrimary flex items-center gap-1.5 whitespace-nowrap">
+              <span>평점 & 댓글 리뷰</span>
+              <span id="reviewCountBadge" class="px-1.5 py-0.2 rounded-full text-[11px] bg-white/10 text-textPrimary">2</span>
+            </button>
+          </div>
+
+          <!-- TAB 1: FULL TRACKLIST & TRACK LYRIC MOTIF / CREDITS -->
+          <div id="tracksTabContent" class="grid grid-cols-1 md:grid-cols-12 gap-4 flex-1">
+            <!-- Tracklist (Side A & B) -->
+            <div class="md:col-span-6 flex flex-col gap-3 max-h-[370px] overflow-y-auto pr-1" id="studioTracklist">
+              <!-- Tracks injected by JS -->
+            </div>
+
+            <!-- Selected Track Inspector (Lyrical Motif, Verified Quote & Credits) -->
+            <div class="md:col-span-6 bg-bgBase/75 border border-white/[0.07] rounded-2xl p-4 flex flex-col justify-between max-h-[370px] overflow-y-auto">
+              <div>
+                <div class="flex items-center justify-between border-b border-white/[0.06] pb-2.5 mb-3">
+                  <div class="min-w-0">
+                    <span id="lyricTrackSideBadge" class="text-[10px] font-mono uppercase tracking-wider text-amberAccent">SIDE A · 01</span>
+                    <h4 id="lyricTrackTitle" class="text-base font-bold text-textPrimary truncate">A Tribe Called Jazzyfact</h4>
+                  </div>
+                  <span id="lyricTrackDuration" class="text-[11px] font-mono text-textSecondary px-2 py-0.5 rounded bg-white/[0.04] shrink-0">03:24</span>
+                </div>
+
+                <!-- Verified Highlight Quote / Lyrical Core -->
+                <div class="mb-3.5 p-3 rounded-xl bg-gradient-to-r from-amberSoft to-transparent border-l-2 border-amberAccent">
+                  <span class="text-[10px] uppercase tracking-wider text-amberAccent font-semibold block mb-1">✦ 트랙 핵심 구절 & 가사 노트</span>
+                  <p id="killingPartLyric" class="text-xs sm:text-sm font-medium text-textPrimary italic leading-relaxed whitespace-pre-line">
+                    "We got the jazz and we got the facts"
+                  </p>
+                </div>
+
+                <!-- Track Meaning & Commentary -->
+                <div class="mb-3">
+                  <span class="text-[11px] text-textSecondary block mb-1">곡 해설 및 가사 맥락</span>
+                  <p id="trackNarrativeText" class="text-xs sm:text-sm text-textSecondary/95 leading-relaxed">
+                    전설적인 재즈 힙합 그룹 A Tribe Called Quest에 대한 오마주로 앨범의 포문을 여는 오프닝 트랙입니다.
+                  </p>
+                </div>
+              </div>
+
+              <!-- Track Songwriter/Composer Credits -->
+              <div class="pt-3 border-t border-white/[0.07] grid grid-cols-3 gap-2 text-[11px]">
+                <div>
+                  <span class="text-textSecondary/60 block">작사 (Lyrics)</span>
+                  <span id="creditLyrics" class="text-textPrimary font-medium">Beenzino</span>
+                </div>
+                <div>
+                  <span class="text-textSecondary/60 block">작곡 (Composed)</span>
+                  <span id="creditComposed" class="text-textPrimary font-medium">Shimmy Twice</span>
+                </div>
+                <div>
+                  <span class="text-textSecondary/60 block">편곡 (Arranged)</span>
+                  <span id="creditArranged" class="text-textPrimary font-medium">Shimmy Twice</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 2: ALBUM INTERPRETATION (EDITORIAL LINER NOTES) -->
+          <div id="storyTabContent" class="hidden flex-col gap-4 flex-1 max-h-[370px] overflow-y-auto pr-1">
+            <div class="bg-bgBase/75 border border-white/[0.07] rounded-2xl p-5">
+              <div class="flex items-center gap-2 mb-2">
+                <span class="text-xs font-mono uppercase tracking-widest text-amberAccent">Album Interpretation</span>
+                <span class="h-[1px] flex-1 bg-white/10"></span>
+              </div>
+              <h4 id="interpretationHeadline" class="text-lg font-bold text-textPrimary mb-3">청춘의 일상을 재즈 선율 위에 기록한 한국 재즈 힙합의 교과서</h4>
+              <p id="interpretationBody" class="text-xs sm:text-sm text-textSecondary leading-7 whitespace-pre-line">
+                앨범 해석 텍스트
+              </p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="bg-bgBase/60 border border-white/[0.06] rounded-2xl p-4">
+                <span class="text-[11px] font-semibold text-amberAccent block mb-1">🎧 사운드 & 프로덕션 포인트</span>
+                <p id="soundPointText" class="text-xs text-textSecondary leading-relaxed"></p>
+              </div>
+              <div class="bg-bgBase/60 border border-white/[0.06] rounded-2xl p-4">
+                <span class="text-[11px] font-semibold text-amberAccent block mb-1">💿 바이닐 추천 감상 포인트</span>
+                <p id="vinylPointText" class="text-xs text-textSecondary leading-relaxed"></p>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 3: RATING & DIGGING REVIEWS (COMMENTS) -->
+          <div id="reviewsTabContent" class="hidden flex-col gap-3.5 flex-1">
+            <!-- Rating & Comment Form -->
+            <form id="reviewForm" onsubmit="submitReview(event)" class="bg-bgBase/80 border border-white/[0.08] rounded-2xl p-3.5 sm:p-4">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                <!-- Interactive 5-Star Rating Selector -->
+                <div class="flex items-center gap-1.5">
+                  <span class="text-xs font-semibold text-textPrimary mr-1">내 평점:</span>
+                  <div id="starRatingButtons" class="flex items-center gap-0.5">
+                    <button type="button" onclick="setRatingInput(1)" class="star-btn text-base text-amberAccent transition-transform hover:scale-110">★</button>
+                    <button type="button" onclick="setRatingInput(2)" class="star-btn text-base text-amberAccent transition-transform hover:scale-110">★</button>
+                    <button type="button" onclick="setRatingInput(3)" class="star-btn text-base text-amberAccent transition-transform hover:scale-110">★</button>
+                    <button type="button" onclick="setRatingInput(4)" class="star-btn text-base text-amberAccent transition-transform hover:scale-110">★</button>
+                    <button type="button" onclick="setRatingInput(5)" class="star-btn text-base text-amberAccent transition-transform hover:scale-110">★</button>
+                  </div>
+                  <span id="selectedRatingText" class="text-xs font-mono text-amberAccent ml-1">5.0</span>
+                </div>
+
+                <!-- Mood Tags -->
+                <div class="flex flex-wrap gap-1">
+                  <button type="button" onclick="toggleTagSelection(this, '#시대를초월한명반')" class="mood-tag-btn px-2 py-0.5 rounded-full text-[10px] bg-bgSurface text-textSecondary border border-white/10">#시대를초월한명반</button>
+                  <button type="button" onclick="toggleTagSelection(this, '#사운드미학')" class="mood-tag-btn px-2 py-0.5 rounded-full text-[10px] bg-bgSurface text-textSecondary border border-white/10">#사운드미학</button>
+                  <button type="button" onclick="toggleTagSelection(this, '#새벽감성')" class="mood-tag-btn px-2 py-0.5 rounded-full text-[10px] bg-bgSurface text-textSecondary border border-white/10">#새벽감성</button>
+                  <button type="button" onclick="toggleTagSelection(this, '#트랙서사완벽')" class="mood-tag-btn px-2 py-0.5 rounded-full text-[10px] bg-bgSurface text-textSecondary border border-white/10">#트랙서사완벽</button>
+                </div>
+              </div>
+
+              <div class="flex flex-col sm:flex-row gap-2">
+                <input id="reviewerNameInput" type="text" placeholder="닉네임" maxlength="16" class="sm:w-32 px-3 py-2 rounded-xl bg-bgSurface border border-white/10 text-xs text-textPrimary placeholder-textSecondary/50 focus:outline-none focus:border-amberAccent" />
+                <input id="reviewCommentInput" type="text" required placeholder="앨범의 가사, 트랙 흐름, 사운드에 대한 감상평을 남겨주세요" maxlength="220" class="flex-1 px-3 py-2 rounded-xl bg-bgSurface border border-white/10 text-xs text-textPrimary placeholder-textSecondary/50 focus:outline-none focus:border-amberAccent" />
+                <button type="submit" class="px-4 py-2 rounded-xl bg-amberAccent hover:bg-amber-400 text-bgBase font-semibold text-xs transition-all whitespace-nowrap">
+                  리뷰 등록
+                </button>
+              </div>
+            </form>
+
+            <!-- Comments Feed -->
+            <div id="reviewsList" class="flex flex-col gap-2.5 max-h-[225px] overflow-y-auto pr-1">
+              <!-- Reviews injected by JS -->
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Toast Notification -->
+  <div id="toastBanner" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 bg-bgElevated border border-amberAccent/40 text-textPrimary px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-2.5 text-xs sm:text-sm">
+    <span class="w-2 h-2 rounded-full bg-amberAccent"></span>
+    <span id="toastMessage">메시지</span>
+  </div>
+
+  <script>
+    /* =========================================================================
+       1. VERIFIED 15 KOREAN ALBUMS MASTER DATASET
+    ========================================================================= */
+    const ALBUMS_DATA = [
+      {
+        album_id: "kr-2010-jazzyfact-01",
+        genre_group: "HIPHOP",
+        artist_key: "재지팩트",
+        title: "Lifes Like",
+        artist: "재지팩트",
+        artist_en: "Jazzyfact",
+        release_year: 2010,
+        genre: ["힙합", "재즈 힙합"],
+        rating: 4.9,
+        main_credits: "작사·랩: Beenzino · 작곡·프로듀싱: Shimmy Twice",
+        vinyl_color_css: "radial-gradient(circle at 30% 30%, #D6C3A5, #8C6D46 78%)",
+        vinyl_color_name: "Warm Beige Marble",
+        label_bg: "linear-gradient(135deg, #B45309, #451A03)",
+        label_text: "#FEF3C7",
+        cover_style: {
+          bg: "linear-gradient(145deg, #261E16 0%, #523E28 55%, #16110C 100%)",
+          accent: "#E5A93C",
+          motif: "circle-minimal",
+          edition: "2010 JAZZ HIP-HOP CLASSIC"
+        },
+        interpretation: {
+          headline: "스물넷 청춘의 일상을 재즈 샘플링 위에 수놓은 한국 재즈 힙합의 이정표",
+          body: "래퍼 빈지노(Beenzino)와 프로듀서 시미 트와이스(Shimmy Twice)가 결성한 듀오 재지팩트의 첫 정규 앨범입니다. 거친 자기 과시나 무거운 비장미 대신, 대학생·사회초년생이 겪는 하루의 시간대(아침의 분주함, 금요일 밤의 설렘, 엄마의 전화, 각자의 새벽)를 한 편의 단편 영화처럼 엮어냈습니다.\n\n특히 트랙과 트랙 사이를 잇는 인터루드(Kissinterlude, Jamminterlude)와 따뜻한 로즈 피아노·브라스 샘플링은 앨범 전체를 처음부터 끝까지 정주행하게 만드는 유기적인 완결성을 보여줍니다.",
+          sound_point: "시미 트와이스 특유의 붐뱁 드럼 질감과 빈티지 재즈 루프의 따뜻한 공간감",
+          vinyl_point: "Side A 'Friday Move'의 경쾌한 리듬에서 Side B '각자의 새벽'으로 넘어가는 밤의 온도 변화"
+        },
+        chords: [261.63, 329.63, 392.00, 493.88],
+        tracks: [
+          { side: "A", no: 1, title: "A Tribe Called Jazzyfact", duration: "03:24", credits: { lyrics: "Beenzino", composed: "Shimmy Twice", arranged: "Shimmy Twice" }, quote: "\"We got the jazz and we got the facts\"", story: "전설적 힙합 그룹 A Tribe Called Quest를 오마주하며 두 멤버의 음악적 정체성을 선언하는 오프닝 트랙." },
+          { side: "A", no: 2, title: "? !. (Feat. DJ Pumkin)", duration: "03:38", credits: { lyrics: "Beenzino", composed: "Shimmy Twice", arranged: "Shimmy Twice" }, quote: "\"물음표에서 느낌표로 바뀌는 순간의 쾌감\"", story: "DJ 펌킨의 스크래치와 재치 있는 라이밍이 어우러져 청자의 호기심을 확신으로 바꾸는 곡." },
+          { side: "A", no: 3, title: "Addicted 2", duration: "03:49", credits: { lyrics: "Beenzino", composed: "Shimmy Twice", arranged: "Shimmy Twice" }, quote: "\"음악과 일상 속 사소한 중독들에 관한 유쾌한 고백\"", story: "화자가 빠져 있는 대상들을 감각적인 비유와 스페인어 인사말로 풀어낸 대표 수록곡." },
+          { side: "A", no: 4, title: "아까워", duration: "03:42", credits: { lyrics: "Beenzino", composed: "Shimmy Twice", arranged: "Shimmy Twice" }, quote: "\"흘려보내기엔 너무 아까운 오늘이라는 시간\"", story: "무의미하게 지나가는 청춘의 시간에 대한 아쉬움과 다짐을 담은 담백한 트랙." },
+          { side: "A", no: 5, title: "Kissinterlude", duration: "01:18", credits: { lyrics: "-", composed: "Shimmy Twice", arranged: "Shimmy Twice" }, quote: "\"전반부의 분위기를 로맨틱하게 전환하는 재즈 연주곡\"", story: "앨범의 전반부와 중반부를 부드럽게 이어주는 짧은 인스트루멘탈 브릿지." },
+          { side: "A", no: 6, title: "Friday Move (TGIF)", duration: "03:54", credits: { lyrics: "Beenzino", composed: "Shimmy Twice", arranged: "Shimmy Twice" }, quote: "\"Thank God It's Friday, 금요일 밤의 해방감\"", story: "일주일의 피로를 털어내고 거리로 나서는 금요일 저녁의 설렘을 경쾌한 브라스 사운드에 담았습니다." },
+          { side: "A", no: 7, title: "Close To You", duration: "03:45", credits: { lyrics: "Beenzino", composed: "Shimmy Twice", arranged: "Shimmy Twice" }, quote: "\"네 곁에 조금 더 가까이 다가가고 싶은 마음\"", story: "Side A의 마지막을 장식하는 로맨틱한 무드의 러브송." },
+          { side: "B", no: 8, title: "Take A Little Time (Feat. Sean2slow)", duration: "04:12", credits: { lyrics: "Beenzino, Sean2slow", composed: "Shimmy Twice", arranged: "Shimmy Twice" }, quote: "\"조급해하지 말고 잠시 숨을 고르는 시간\"", story: "한국 힙합의 베테랑 션투슬로우와 함께 여유와 성숙의 태도를 이야기하는 Side B 오프닝." },
+          { side: "B", no: 9, title: "Mom's Call (Feat. Verbal Jint)", duration: "04:05", credits: { lyrics: "Beenzino, Verbal Jint", composed: "Shimmy Twice", arranged: "Shimmy Twice" }, quote: "\"타지 생활 중 걸려온 어머니의 전화 한 통\"", story: "바쁜 일상 속에서 걸려온 엄마의 안부 전화를 통해 느끼는 미안함과 애틋함을 섬세하게 그린 명곡." },
+          { side: "B", no: 10, title: "Jamminterlude", duration: "01:25", credits: { lyrics: "-", composed: "Shimmy Twice", arranged: "Shimmy Twice" }, quote: "\"심야의 잼 세션을 연상시키는 그루브 연주\"", story: "새벽 시간대로 접어드는 앨범의 정서를 조율하는 두 번째 인터루드." },
+          { side: "B", no: 11, title: "각자의 새벽 (Feat. Dok2, Beatbox DG)", duration: "04:31", credits: { lyrics: "Beenzino, Dok2", composed: "Shimmy Twice", arranged: "Shimmy Twice" }, quote: "\"모두가 잠든 새벽, 각자의 자리에서 깨어 있는 청춘들\"", story: "도끼와 비트박스 DG가 참여해 새벽 공기의 고독과 열정을 입체적으로 표현한 트랙." },
+          { side: "B", no: 12, title: "Stranger's Theme", duration: "03:36", credits: { lyrics: "Beenzino", composed: "Shimmy Twice", arranged: "Shimmy Twice" }, quote: "\"낯선 도시의 이방인처럼 걸어가는 시선\"", story: "익숙한 풍경 속에서 문득 느끼는 이방인의 감정을 누아르 풍 재즈 비트 위에 얹었습니다." },
+          { side: "B", no: 13, title: "Vibra", duration: "03:29", credits: { lyrics: "Beenzino", composed: "Shimmy Twice", arranged: "Shimmy Twice" }, quote: "\"음악이 만들어내는 진동과 울림\"", story: "리듬과 바이브 자체에 몸을 맡기는 감각적인 플로우가 돋보이는 트랙." },
+          { side: "B", no: 14, title: "Smoking Dreams", duration: "04:18", credits: { lyrics: "Beenzino", composed: "Shimmy Twice", arranged: "Shimmy Twice" }, quote: "\"피어오르는 연기처럼 아득한 꿈의 잔상\"", story: "하루의 끝에서 내일의 꿈을 그리며 앨범 전체의 여운을 길게 남기는 아웃트로." }
+        ],
+        reviews: [
+          { user: "jazz_crate", rating: 5.0, tags: ["#시대를초월한명반", "#트랙서사완벽"], comment: "1번 트랙부터 14번 'Smoking Dreams'까지 단 한 곡도 스킵할 수 없는 완벽한 기승전결. 한국 재즈 힙합의 영원한 클래식입니다.", date: "2일 전" },
+          { user: "seoul_vinyl", rating: 4.8, tags: ["#사운드미학", "#새벽감성"], comment: "Mom's Call에서 각자의 새벽으로 넘어가는 B면 구성이 바이닐 감상에 최적화되어 있어요.", date: "5일 전" }
+        ]
+      },
+      {
+        album_id: "kr-2012-beenzino-02",
+        genre_group: "HIPHOP",
+        artist_key: "빈지노",
+        title: "2 4 : 2 6",
+        artist: "빈지노",
+        artist_en: "Beenzino",
+        release_year: 2012,
+        genre: ["힙합", "일렉트로닉 힙합"],
+        rating: 4.9,
+        main_credits: "작사: Beenzino · 프로듀싱: Primary, Pe2ny, Shimmy Twice, Vida Loca",
+        vinyl_color_css: "radial-gradient(circle at 30% 30%, rgba(56, 189, 248, 0.88), rgba(2, 132, 199, 0.92) 78%)",
+        vinyl_color_name: "Sky Blue Translucent",
+        label_bg: "linear-gradient(135deg, #0284C7, #1E3A8A)",
+        label_text: "#E0F2FE",
+        cover_style: {
+          bg: "linear-gradient(145deg, #0C2438 0%, #164E63 55%, #081521 100%)",
+          accent: "#38BDF8",
+          motif: "editorial-frame",
+          edition: "2012 SOLO DEBUT EP"
+        },
+        interpretation: {
+          headline: "스물넷에서 스물여섯으로 건너가는 청춘의 빛과 그림자를 담은 솔로 데뷔작",
+          body: "앨범 제목 《2 4 : 2 6》은 빈지노가 작업을 시작한 24세부터 발매한 26세까지의 시간을 의미합니다. 프라이머리, 페니, 시미 트와이스 등 당대 최고의 프로듀서들이 참여해 청량하고 세련된 사운드를 구축했습니다.\n\n'Boogie On & On'과 'Aqua Man'의 화려한 스타성 이면에, 'If I Die Tomorrow'와 'Always Awake'처럼 깊은 밤 홀로 마주하는 내면의 고독과 가족애가 균형을 이루며 대중성과 예술성을 동시에 거머쥔 기념비적 작품입니다.",
+          sound_point: "프라이머리의 펑키한 그루브('Boogie On & On')와 페니의 감성적인 피아노 루프('If I Die Tomorrow')",
+          vinyl_point: "여름 바다를 연상시키는 스카이 블루 투명 바이닐과 'Aqua Man'의 청량한 사운드 매칭"
+        },
+        chords: [293.66, 369.99, 440.00, 554.37],
+        tracks: [
+          { side: "A", no: 1, title: "Nike Shoes (Feat. Dynamic Duo)", duration: "04:08", credits: { lyrics: "Beenzino, 개코, 최자", composed: "Primary", arranged: "Primary" }, quote: "\"새 운동화 끈을 묶고 세상을 향해 내딛는 첫 발걸음\"", story: "다이나믹 듀오와 함께 청춘의 에너지와 도약을 경쾌하게 풀어낸 오프닝 트랙." },
+          { side: "A", no: 2, title: "진절머리 (Feat. Okasian, Dok2)", duration: "04:19", credits: { lyrics: "Beenzino, Okasian, Dok2", composed: "Okasian", arranged: "Okasian" }, quote: "\"뻔한 시선과 편견에 대한 거침없는 태도\"", story: "오케이션, 도끼와 함께 날 선 랩 퍼포먼스를 선보이는 트랙." },
+          { side: "A", no: 3, title: "Boogie On & On", duration: "03:44", credits: { lyrics: "Beenzino", composed: "Primary", arranged: "Primary" }, quote: "\"밤새도록 멈추지 않는 리듬 위의 자유\"", story: "프라이머리의 중독적인 베이스 라인과 빈지노의 유연한 플로우가 만난 대표 히트곡." },
+          { side: "A", no: 4, title: "Aqua Man", duration: "03:49", credits: { lyrics: "Beenzino", composed: "Pe2ny", arranged: "Pe2ny" }, quote: "\"어장 속을 헤엄치는 아쿠아맨의 위트 있는 시선\"", story: "재치 있는 스토리텔링과 청량한 신스 사운드가 어우러진 2010년대 한국 힙합의 상징적 곡." },
+          { side: "A", no: 5, title: "Summer Madness (Feat. The Quiett)", duration: "04:21", credits: { lyrics: "Beenzino, The Quiett", composed: "Prima Vista", arranged: "Prima Vista" }, quote: "\"한여름 밤의 열기와 낭만을 담은 사운드\"", story: "더 콰이엇과 호흡을 맞춘 여름 밤 드라이브 감성의 트랙." },
+          { side: "B", no: 6, title: "I'll Be Back", duration: "03:52", credits: { lyrics: "Beenzino", composed: "Shimmy Twice", arranged: "Shimmy Twice" }, quote: "\"잠시 멀어지더라도 반드시 다시 돌아오겠다는 약속\"", story: "시미 트와이스의 비트 위에 담담한 다짐을 얹은 Side B 오프닝." },
+          { side: "B", no: 7, title: "Profile (Feat. Dok2 & The Quiett)", duration: "04:33", credits: { lyrics: "Beenzino, Dok2, The Quiett", composed: "Dok2", arranged: "Dok2" }, quote: "\"일리네어 레코즈 삼인방이 그려낸 자신감의 초상\"", story: "당시 힙합 씬을 뒤흔든 일리네어 레코즈의 시너지가 집약된 트랙." },
+          { side: "B", no: 8, title: "If I Die Tomorrow", duration: "04:16", credits: { lyrics: "Beenzino", composed: "Pe2ny", arranged: "Pe2ny" }, quote: "\"Don't worry 'bout me ma / I'll be always in your heart\"", story: "내일 죽음을 맞이한다면 어머니와 사랑하는 이들에게 남기고 싶은 진심을 담은 명곡." },
+          { side: "B", no: 9, title: "Always Awake (Bonus Track)", duration: "04:02", credits: { lyrics: "Beenzino", composed: "Vida Loca", arranged: "Vida Loca" }, quote: "\"모두가 잠든 밤에도 꿈을 향해 깨어 있는 시간\"", story: "새벽 작업실의 공기와 열정을 고스란히 담아낸 보너스 트랙." }
+        ],
+        reviews: [
+          { user: "aquaman_2426", rating: 5.0, tags: ["#시대를초월한명반", "#트랙서사완벽"], comment: "앞면의 화려한 파티 무드에서 뒷면 'If I Die Tomorrow'의 깊은 울림으로 이어지는 대비가 정말 예술입니다.", date: "1일 전" }
+        ]
+      },
+      {
+        album_id: "kr-2023-beenzino-03",
+        genre_group: "HIPHOP",
+        artist_key: "빈지노",
+        title: "NOWITZKI",
+        artist: "빈지노",
+        artist_en: "Beenzino",
+        release_year: 2023,
+        genre: ["얼터너티브 힙합", "실험적 힙합"],
+        rating: 4.9,
+        main_credits: "작사: Beenzino · 프로듀싱: Peejay, 250, Cory Henry, Wall E 등",
+        vinyl_color_css: "radial-gradient(circle at 30% 30%, #475569, #1E293B 78%)",
+        vinyl_color_name: "Smoky Slate Gray",
+        label_bg: "linear-gradient(135deg, #3B82F6, #1E293B)",
+        label_text: "#F8FAFC",
+        cover_style: {
+          bg: "linear-gradient(145deg, #111622 0%, #273449 55%, #090C12 100%)",
+          accent: "#60A5FA",
+          motif: "geometric-grid",
+          edition: "2023 2ND FULL ALBUM"
+        },
+        interpretation: {
+          headline: "7년의 공백을 깨고 NBA 전설 노비츠키처럼 자신만의 폼을 증명한 사운드 오디세이",
+          body: "전작 《12》 이후 7년 만에 발표된 정규 2집으로, NBA 농구 선수 덕 노비츠키의 정통을 비튼 고유한 플레이 스타일에서 영감을 받았습니다. 스웨덴 등 해외 캠프 작업을 통해 완성한 실험적이고 입체적인 사운드 디자인이 돋보입니다.\n\n전역 후의 혼란, 결혼과 가정, 예술가로서의 자기 의심과 해방을 숨김없이 드러내며 한국 대중음악상 올해의 음반을 수상한 현대 한국 힙합의 걸작입니다.",
+          sound_point: "코리 헨리, 250, 피제이 등 국내외 뮤지션들과 완성한 밀도 높은 아날로그·신스 질감",
+          vinyl_point: "18트랙의 방대한 서사를 2개의 사이드로 나누어 감상할 때 드러나는 정교한 인터루드 배치"
+        },
+        chords: [220.00, 277.18, 329.63, 415.30],
+        tracks: [
+          { side: "A", no: 1, title: "Stinky Kiss (Intro)", duration: "02:34", credits: { lyrics: "Beenzino", composed: "Wall E", arranged: "Wall E" }, quote: "\"7년의 침묵을 깨고 날것 그대로의 호흡으로 시작하는 인트로\"", story: "거칠고 직관적인 사운드로 새 챕터의 시작을 알리는 오프닝." },
+          { side: "A", no: 2, title: "Monet", duration: "03:18", credits: { lyrics: "Beenzino", composed: "Peejay", arranged: "Peejay" }, quote: "\"인상파 화가 모네의 붓터치처럼 번지는 시선과 감각\"", story: "화려한 스포트라이트와 예술적 시선을 언어유희로 풀어낸 선공개 트랙." },
+          { side: "A", no: 3, title: "침대에서/막걸리", duration: "04:05", credits: { lyrics: "Beenzino", composed: "Peejay", arranged: "Peejay" }, quote: "\"가장 사적인 공간에서 마주한 솔직한 취기와 생각들\"", story: "투 파트 구성으로 일상의 나른함과 내면의 독백을 교차시킨 곡." },
+          { side: "A", no: 4, title: "여행 Again (Feat. Cautious Clay)", duration: "03:42", credits: { lyrics: "Beenzino, Cautious Clay", composed: "Cautious Clay", arranged: "Cautious Clay" }, quote: "\"익숙한 궤도를 벗어나 다시 떠나는 여행의 설렘\"", story: "Cautious Clay의 소울풀한 보컬과 빈지노의 래핑이 어우러진 트랙." },
+          { side: "A", no: 5, title: "Dope As (Interlude)", duration: "01:45", credits: { lyrics: "Beenzino", composed: "Wall E", arranged: "Wall E" }, quote: "\"사운드의 질감을 전환하는 짧은 호흡\"", story: "앨범의 리듬을 환기시키는 실험적 인터루드." },
+          { side: "A", no: 6, title: "Coca Cola Red (Feat. oygli)", duration: "03:29", credits: { lyrics: "Beenzino, oygli", composed: "Peejay", arranged: "Peejay" }, quote: "\"강렬한 원색처럼 선명한 에너지\"", story: "독특한 톤의 피처링 oygli와 함께 강렬한 색채감을 구현한 곡." },
+          { side: "A", no: 7, title: "990 (Feat. Kim Ximya)", duration: "03:56", credits: { lyrics: "Beenzino, 김심야", composed: "Peejay", arranged: "Peejay" }, quote: "\"클래식 러닝화 990처럼 묵직하고 변치 않는 태도\"", story: "김심야와의 날카로운 호흡이 돋보이는 정통파 힙합 트랙." },
+          { side: "A", no: 8, title: "Lemon", duration: "03:12", credits: { lyrics: "Beenzino", composed: "Cory Henry", arranged: "Cory Henry" }, quote: "\"상큼하면서도 쌉싸름한 관계의 단면\"", story: "세계적인 건반 연주자 코리 헨리가 참여한 그루비한 트랙." },
+          { side: "A", no: 9, title: "바보같이 (Feat. Y2K92)", duration: "03:38", credits: { lyrics: "Beenzino, Y2K92", composed: "Y2K92", arranged: "Y2K92" }, quote: "\"서툴고 바보 같아서 더 진심이었던 순간들\"", story: "Y2K92의 몽환적인 사운드와 빈지노의 담백한 보컬이 만난 곡." },
+          { side: "A", no: 10, title: "Trippy (Feat. Lance Skiiiwalker)", duration: "03:47", credits: { lyrics: "Beenzino, Lance Skiiiwalker", composed: "Lance Skiiiwalker", arranged: "Lance Skiiiwalker" }, quote: "\"현실과 환상의 경계를 유영하는 사이키델릭 그루브\"", story: "TDE 소속 아티스트 Lance Skiiiwalker와 함께한 몽환적 트랙." },
+          { side: "B", no: 11, title: "Crime (Feat. Bek Hyunjin, 250)", duration: "04:15", credits: { lyrics: "Beenzino, 백현진", composed: "250", arranged: "250" }, quote: "\"예술가 백현진과 프로듀서 250이 빚어낸 기묘하고 강렬한 미학\"", story: "한국 인디 씬의 거장 백현진과 250의 파격적인 사운드가 결합된 문제작." },
+          { side: "B", no: 12, title: "Camp", duration: "03:31", credits: { lyrics: "Beenzino", composed: "Peejay", arranged: "Peejay" }, quote: "\"스웨덴 송캠프에서의 치열했던 창작의 기록\"", story: "낯선 땅에서 음악에만 몰두했던 시간의 밀도를 담은 곡." },
+          { side: "B", no: 13, title: "Sanso (Interlude)", duration: "01:50", credits: { lyrics: "-", composed: "250", arranged: "250" }, quote: "\"깊은 숨을 들이마시듯 공간을 여는 산소 같은 간주곡\"", story: "후반부 서사를 위해 청각적 여백을 제공하는 인터루드." },
+          { side: "B", no: 14, title: "Change", duration: "03:44", credits: { lyrics: "Beenzino", composed: "Peejay", arranged: "Peejay" }, quote: "\"변화를 두려워하지 않고 받아들이는 어른의 시선\"", story: "시간의 흐름에 따른 가치관의 변화를 성찰한 트랙." },
+          { side: "B", no: 15, title: "단 하루", duration: "03:58", credits: { lyrics: "Beenzino", composed: "Peejay", arranged: "Peejay" }, quote: "\"단 하루라도 온전히 나 자신으로 살아가는 의미\"", story: "서정적인 멜로디와 진솔한 가사가 깊은 울림을 주는 곡." },
+          { side: "B", no: 16, title: "Sandman", duration: "03:35", credits: { lyrics: "Beenzino", composed: "Wall E", arranged: "Wall E" }, quote: "\"꿈의 세계로 안내하는 샌드맨의 자장가\"", story: "몽환적인 신스 텍스처가 돋보이는 후반부 하이라이트." },
+          { side: "B", no: 17, title: "Radio", duration: "03:49", credits: { lyrics: "Beenzino", composed: "Peejay", arranged: "Peejay" }, quote: "\"주파수를 타고 흘러나오는 오래된 기억의 노래\"", story: "아날로그 라디오의 따뜻한 감성을 현대적으로 재해석한 트랙." },
+          { side: "B", no: 18, title: "Gym", duration: "03:22", credits: { lyrics: "Beenzino", composed: "Peejay", arranged: "Peejay" }, quote: "\"매일의 루틴 속에서 단단해지는 몸과 마음\"", story: "담백하고 경쾌한 여운을 남기며 앨범을 마무리하는 클로징 트랙." }
+        ],
+        reviews: [
+          { user: "dirk_41", rating: 5.0, tags: ["#사운드미학", "#시대를초월한명반"], comment: "올해의 음반상을 받을 수밖에 없는 사운드 디테일. 250과 백현진이 참여한 'Crime'은 바이닐로 들으면 소름이 돋습니다.", date: "3일 전" }
+        ]
+      },
+      {
+        album_id: "kr-2019-cjamm-04",
+        genre_group: "HIPHOP",
+        artist_key: "씨잼",
+        title: "킁",
+        artist: "씨잼",
+        artist_en: "C JAMM",
+        release_year: 2019,
+        genre: ["이모 힙합", "얼터너티브 힙합"],
+        rating: 4.8,
+        main_credits: "작사: C JAMM · 프로듀싱: Yang Kyle, No Identity, Slom 등",
+        vinyl_color_css: "radial-gradient(circle at 30% 30%, #EA580C, #1C1917 80%)",
+        vinyl_color_name: "Burnt Orange & Smoke",
+        label_bg: "linear-gradient(135deg, #C2410C, #292524)",
+        label_text: "#FFEDD5",
+        cover_style: {
+          bg: "linear-gradient(145deg, #1F1209 0%, #431D0B 55%, #0F0A07 100%)",
+          accent: "#FB923C",
+          motif: "circle-minimal",
+          edition: "2019 KMA HIP-HOP ALBUM"
+        },
+        interpretation: {
+          headline: "화려한 랩 스타의 가면을 벗어던지고 내면의 균열을 날것으로 응시한 고백록",
+          body: "《킁》은 씨잼이 화려한 성공과 추락을 겪은 뒤, 꾸밈없는 내면의 혼란과 죄책감, 사랑과 구원에 대한 갈망을 가감 없이 쏟아낸 작품입니다.\n\n정교하게 다듬어진 딕션 대신 의도적으로 거칠고 뭉개진 로우파이(Lo-fi) 믹싱과 읊조리는 듯한 보컬을 택해, 청자가 화자의 방 안에 함께 앉아 있는 듯한 극단적인 몰입감을 선사합니다.",
+          sound_point: "로우파이 질감의 기타·신스 루프와 여백을 극대화한 미니멀 드럼 프로덕션",
+          vinyl_point: "아날로그 테이프 노이즈와 바이닐의 따뜻한 배음이 가장 잘 어울리는 사운드"
+        },
+        chords: [220.00, 261.63, 329.63, 392.00],
+        tracks: [
+          { side: "A", no: 1, title: "가끔 난 날 안 믿어", duration: "03:11", credits: { lyrics: "C JAMM", composed: "Yang Kyle", arranged: "Yang Kyle" }, quote: "\"스스로에 대한 의심과 불안을 숨기지 않고 꺼내 놓는 첫 문장\"", story: "앨범 전체의 정서를 관통하는 솔직한 자기 고백으로 문을 여는 트랙." },
+          { side: "A", no: 2, title: "원래 난 이랬나", duration: "02:58", credits: { lyrics: "C JAMM", composed: "No Identity", arranged: "No Identity" }, quote: "\"화려한 이름표 뒤에 가려진 본래의 나를 묻는 독백\"", story: "과거와 현재의 간극 속에서 혼란스러워하는 심리를 담은 곡." },
+          { side: "A", no: 3, title: "Slay", duration: "03:05", credits: { lyrics: "C JAMM", composed: "Yang Kyle", arranged: "Yang Kyle" }, quote: "\"냉소와 자조가 교차하는 날 선 리듬\"", story: "역설적인 제목 아래 내면의 공허함을 투영한 트랙." },
+          { side: "A", no: 4, title: "휙", duration: "02:44", credits: { lyrics: "C JAMM", composed: "Yang Kyle", arranged: "Yang Kyle" }, quote: "\"바람처럼 스쳐 지나가는 감정과 시간의 속도\"", story: "짧고 강렬한 호흡으로 전환점을 만드는 곡." },
+          { side: "A", no: 5, title: "끽 (feat. Yescoba)", duration: "03:20", credits: { lyrics: "C JAMM, Yescoba", composed: "Yang Kyle", arranged: "Yang Kyle" }, quote: "\"브레이크가 걸리듯 멈춰 선 순간의 파열음\"", story: "Yescoba와의 독특한 보컬 톤 대비가 인상적인 트랙." },
+          { side: "A", no: 6, title: "ㅈ", duration: "02:52", credits: { lyrics: "C JAMM", composed: "Slom", arranged: "Slom" }, quote: "\"단 한 글자 초성 속에 압축된 복잡한 감정\"", story: "프로듀서 Slom의 미니멀한 비트 위에 솔직한 감정을 얹은 Side A 클로징." },
+          { side: "B", no: 7, title: "샹송", duration: "03:15", credits: { lyrics: "C JAMM", composed: "Yang Kyle", arranged: "Yang Kyle" }, quote: "\"쓸쓸한 멜로디 위로 흐르는 한 편의 어두운 샹송\"", story: "서정적이면서도 퇴폐적인 분위기가 감도는 Side B 오프닝." },
+          { side: "B", no: 8, title: "코케인 러브♥ (feat. Yescoba)", duration: "03:34", credits: { lyrics: "C JAMM, Yescoba", composed: "Yang Kyle", arranged: "Yang Kyle" }, quote: "\"위태롭고 중독적인 사랑의 양면성\"", story: "가장 강렬한 감정적 진폭을 보여주는 대표 수록곡." },
+          { side: "B", no: 9, title: "약빨 (feat. Yescoba)", duration: "03:18", credits: { lyrics: "C JAMM, Yescoba", composed: "Yang Kyle", arranged: "Yang Kyle" }, quote: "\"무뎌진 감각과 현실 도피의 끝에서 마주한 진실\"", story: "차갑고 몽환적인 사운드가 돋보이는 트랙." },
+          { side: "B", no: 10, title: "메들리", duration: "03:42", credits: { lyrics: "C JAMM", composed: "Yang Kyle", arranged: "Yang Kyle" }, quote: "\"파편처럼 흩어진 기억들이 하나로 이어지는 순간\"", story: "여러 감정의 단편들을 하나의 흐름으로 엮어낸 곡." },
+          { side: "B", no: 11, title: "포커페이스", duration: "03:09", credits: { lyrics: "C JAMM", composed: "No Identity", arranged: "No Identity" }, quote: "\"표정을 감춘 채 버텨내야 했던 시간의 기록\"", story: "절제된 비트 위에 담담하게 읊조리는 래핑이 인상적인 트랙." },
+          { side: "B", no: 12, title: "왈", duration: "03:28", credits: { lyrics: "C JAMM", composed: "Yang Kyle", arranged: "Yang Kyle" }, quote: "\"길고 어두운 밤을 지나 마침내 뱉어내는 마지막 한마디\"", story: "앨범 전체의 카타르시스를 완성하며 깊은 여운을 남기는 엔딩 트랙." }
+        ],
+        reviews: [
+          { user: "keung_2019", rating: 4.9, tags: ["#새벽감성", "#사운드미학"], comment: "한국 힙합에서 이렇게까지 솔직하고 날것의 질감을 구현한 앨범은 유일무이합니다.", date: "4일 전" }
+        ]
+      },
+      {
+        album_id: "kr-2021-choilb-05",
+        genre_group: "HIPHOP",
+        artist_key: "최엘비",
+        title: "독립음악",
+        artist: "최엘비",
+        artist_en: "CHOILB",
+        release_year: 2021,
+        genre: ["인디 힙합", "스토리텔링"],
+        rating: 4.9,
+        main_credits: "작사: 최엘비 · 프로듀싱: 구름, 기리보이, 브로콜리너마저 등",
+        vinyl_color_css: "radial-gradient(circle at 30% 30%, #F5F5F4, #D6D3D1 80%)",
+        vinyl_color_name: "Cream White",
+        label_bg: "linear-gradient(135deg, #57534E, #1C1917)",
+        label_text: "#FAFAF9",
+        cover_style: {
+          bg: "linear-gradient(145deg, #1E1E22 0%, #383842 55%, #121215 100%)",
+          accent: "#E7E5E4",
+          motif: "letter-lines",
+          edition: "2021 INDEPENDENT STORY"
+        },
+        interpretation: {
+          headline: "어른이 되어가는 과정에서 마주한 '홀로서기'의 두려움과 용기를 담은 성장 에세이",
+          body: "최엘비의 《독립음악》은 음악적 '인디펜던트(독립)'와 한 인간으로서 부모와 과거로부터 '독립'하는 과정을 중의적으로 담아낸 콘셉트 앨범입니다.\n\n밴드 사운드 기반의 따뜻하고 서정적인 프로덕션 위에, 평범한 2030 청춘이라면 누구나 공감할 법한 가족, 돈, 자존감, 미래에 대한 불안을 한 편의 소설처럼 촘촘하게 풀어냈습니다.",
+          sound_point: "어쿠스틱 기타와 밴드 드럼이 어우러진 인디 록·힙합 크로스오버 사운드",
+          vinyl_point: "Side A '살아가야해.'의 다짐과 Side B 마지막 트랙 '도망가!'의 극적인 감정선 대비"
+        },
+        chords: [261.63, 329.63, 392.00, 440.00],
+        tracks: [
+          { side: "A", no: 1, title: "아는 사람 얘기", duration: "03:45", credits: { lyrics: "최엘비", composed: "구름", arranged: "구름" }, quote: "\"남의 이야기인 줄 알았지만 결국 나의 이야기였던 서막\"", story: "제3자의 시선으로 청춘의 불안을 조심스럽게 꺼내 놓는 오프닝 트랙." },
+          { side: "A", no: 2, title: "마마보이", duration: "03:52", credits: { lyrics: "최엘비", composed: "기리보이", arranged: "기리보이" }, quote: "\"보호막을 벗어나 홀로 서기 전의 솔직한 부끄러움\"", story: "부모의 울타리 안에서 벗어나지 못했던 스스로를 정면으로 마주하는 곡." },
+          { side: "A", no: 3, title: "섹스 ($$)", duration: "03:38", credits: { lyrics: "최엘비", composed: "구름", arranged: "구름" }, quote: "\"청춘을 지배하는 욕망과 현실적 결핍에 대한 직설적 기록\"", story: "솔직하고 거침없는 화법으로 청춘의 단면을 포착한 트랙." },
+          { side: "A", no: 4, title: "주인공", duration: "04:01", credits: { lyrics: "최엘비", composed: "구름", arranged: "구름" }, quote: "\"초라해 보이는 오늘이라도 내 삶의 주인공은 나라는 믿음\"", story: "작은 방 안에서 스스로를 다독이며 써 내려간 응원가." },
+          { side: "A", no: 5, title: "독립음악", duration: "04:14", credits: { lyrics: "최엘비", composed: "구름", arranged: "구름" }, quote: "\"나만의 목소리로 온전히 홀로 서겠다는 선언\"", story: "앨범의 주제의식을 집약한 타이틀 트랙." },
+          { side: "A", no: 6, title: "살아가야해.", duration: "04:08", credits: { lyrics: "최엘비", composed: "구름", arranged: "구름" }, quote: "\"그럼에도 불구하고 우리는 내일을 살아가야 해.\"", story: "단단한 마침표와 함께 Side A의 감정을 고조시키는 트랙." },
+          { side: "B", no: 7, title: "WYBH save my life but...", duration: "03:49", credits: { lyrics: "최엘비", composed: "기리보이", arranged: "기리보이" }, quote: "\"우주비행 크루가 구원해 준 삶, 그리고 그 너머의 홀로서기\"", story: "동료들과 함께한 시간의 고마움과 홀로 나아가야 할 숙제를 담은 곡." },
+          { side: "B", no: 8, title: "최엘비 유니버스", duration: "03:55", credits: { lyrics: "최엘비", composed: "구름", arranged: "구름" }, quote: "\"나만의 세계관을 구축해 나가는 창작자의 기록\"", story: "유쾌하면서도 진지한 태도로 자신의 음악 세계를 조망한 트랙." },
+          { side: "B", no: 9, title: "슈프림", duration: "03:32", credits: { lyrics: "최엘비", composed: "구름", arranged: "구름" }, quote: "\"겉치레와 브랜드가 대신할 수 없는 내면의 가치\"", story: "일상 속 소소한 욕망과 자존감을 위트 있게 풀어낸 곡." },
+          { side: "B", no: 10, title: "잘먹어/걱정마", duration: "04:22", credits: { lyrics: "최엘비", composed: "구름", arranged: "구름" }, quote: "\"끼니 거르지 말고 잘 먹어, 내 걱정은 하지 마\"", story: "가족을 향한 따뜻한 안부와 다짐이 교차하는 감동적인 투 파트 트랙." },
+          { side: "B", no: 11, title: "도망가! (Feat. 브로콜리너마저)", duration: "04:36", credits: { lyrics: "최엘비, 윤덕원", composed: "구름, 윤덕원", arranged: "구름" }, quote: "\"버티는 것만이 정답이 아닐 때, 너를 지키기 위해 도망가!\"", story: "브로콜리너마저의 윤덕원이 참여해 지친 청춘에게 깊은 위로를 건네는 대미의 엔딩곡." }
+        ],
+        reviews: [
+          { user: "indie_diary", rating: 5.0, tags: ["#트랙서사완벽", "#가사가시집"], comment: "1번부터 11번 '도망가!'까지 한 권의 성장 소설을 읽는 기분입니다. 출퇴근길마다 눈물 훔치며 들었던 명반.", date: "1일 전" }
+        ]
+      },
+      {
+        album_id: "kr-2024-choilb-06",
+        genre_group: "HIPHOP",
+        artist_key: "최엘비",
+        title: "her.",
+        artist: "최엘비",
+        artist_en: "CHOILB",
+        release_year: 2024,
+        genre: ["인디 힙합", "스토리텔링"],
+        rating: 4.8,
+        main_credits: "작사: 최엘비 · 피처링: C JAMM, UNE, 버벌진트, jerd 등",
+        vinyl_color_css: "radial-gradient(circle at 30% 30%, rgba(244, 114, 182, 0.8), rgba(157, 23, 77, 0.88) 78%)",
+        vinyl_color_name: "Rose Quartz Clear",
+        label_bg: "linear-gradient(135deg, #DB2777, #831843)",
+        label_text: "#FCE7F3",
+        cover_style: {
+          bg: "linear-gradient(145deg, #26101B 0%, #4C1D35 55%, #14080E 100%)",
+          accent: "#F472B6",
+          motif: "editorial-frame",
+          edition: "2024 CONCEPT ALBUM"
+        },
+        interpretation: {
+          headline: "사랑의 시작부터 찌질한 미련, 그리고 마침표(.)에 이르는 연애의 연대기",
+          body: "《독립음악》으로 홀로서기를 선언했던 최엘비가 '사랑과 관계'라는 보편적이면서도 가장 사적인 주제를 15트랙의 드라마로 엮어낸 앨범입니다.\n\n제목 끝의 마침표('her.')가 암시하듯, 설렘('니여자', 'YSL')과 자격지심('전셋집', '찌질의 역사'), 이별의 후유증('어... 어.. 어.', '또르르...')을 지나 한 관계를 온전히 매듭짓는 과정을 섬세한 필치로 기록했습니다.",
+          sound_point: "내레이션(우정잉)과 다양한 보컬 피처링이 극적인 몰입을 더하는 라디오 드라마적 구성",
+          vinyl_point: "8번 'her. Intro'에서 Side B의 타이틀곡 'her.'로 이어지는 극적인 전환"
+        },
+        chords: [246.94, 311.13, 369.99, 440.00],
+        tracks: [
+          { side: "A", no: 1, title: "니여자", duration: "03:15", credits: { lyrics: "최엘비", composed: "구름", arranged: "구름" }, quote: "\"사랑에 빠진 순간의 솔직하고 직관적인 고백\"", story: "관계의 시작점에서 느끼는 벅찬 감정을 담은 오프닝." },
+          { side: "A", no: 2, title: "YSL", duration: "03:22", credits: { lyrics: "최엘비", composed: "구름", arranged: "구름" }, quote: "\"사랑하는 사람에게 가장 좋은 것을 해주고 싶은 마음\"", story: "세련된 비트 위에 로맨틱한 시선을 얹은 트랙." },
+          { side: "A", no: 3, title: "킹오브인프피", duration: "03:30", credits: { lyrics: "최엘비", composed: "구름", arranged: "구름" }, quote: "\"혼자서 수만 가지 시나리오를 쓰는 내향인의 사랑법\"", story: "과몰입과 상상이 가득한 연애 심리를 유쾌하게 풀어낸 곡." },
+          { side: "A", no: 4, title: "전셋집", duration: "03:48", credits: { lyrics: "최엘비", composed: "구름", arranged: "구름" }, quote: "\"현실의 무게 앞에서 작아지던 청춘의 연애담\"", story: "사랑만으로는 해결되지 않는 현실적 조건에 대한 솔직한 기록." },
+          { side: "A", no: 5, title: "징징", duration: "03:19", credits: { lyrics: "최엘비", composed: "구름", arranged: "구름" }, quote: "\"서툴고 어리광 부리던 날들의 투정\"", story: "관계의 균열이 시작되는 미묘한 감정선을 포착한 트랙." },
+          { side: "A", no: 6, title: "찌질의 역사", duration: "03:41", credits: { lyrics: "최엘비", composed: "구름", arranged: "구름" }, quote: "\"미화하지 않고 꺼내 놓은 이별의 가장 초라한 순간\"", story: "누구나 한 번쯤 겪었을 법한 이별 후의 민낯을 그린 곡." },
+          { side: "A", no: 7, title: "I'M FINE! (feat. C JAMM, 최성)", duration: "03:54", credits: { lyrics: "최엘비, C JAMM, 최성", composed: "최성", arranged: "최성" }, quote: "\"괜찮다고 외칠수록 더 선명해지는 흔들림\"", story: "씨잼과 최성이 참여해 강렬한 에너지를 뿜어내는 트랙." },
+          { side: "A", no: 8, title: "her. Intro (narr. 우정잉)", duration: "01:42", credits: { lyrics: "최엘비", composed: "구름", arranged: "구름" }, quote: "\"그녀의 이야기로 넘어가는 결정적 내레이션\"", story: "Side A를 마무리하며 후반부 서사의 문을 여는 인트로." },
+          { side: "B", no: 9, title: "her. (feat. UNE)", duration: "04:05", credits: { lyrics: "최엘비, UNE", composed: "구름", arranged: "구름" }, quote: "\"마침내 마주한 그녀의 이름과 지워지지 않는 잔상\"", story: "UNE의 호소력 짙은 보컬과 최엘비의 서사가 정점을 이루는 타이틀곡." },
+          { side: "B", no: 10, title: "어... 어.. 어.", duration: "03:28", credits: { lyrics: "최엘비", composed: "구름", arranged: "구름" }, quote: "\"말문이 막혀버린 순간의 정적과 당혹감\"", story: "점점 줄어드는 말줄임표처럼 희미해지는 대화를 표현한 곡." },
+          { side: "B", no: 11, title: "위하여", duration: "03:36", credits: { lyrics: "최엘비", composed: "구름", arranged: "구름" }, quote: "\"지나간 사랑과 남은 나를 위해 들어 올리는 잔\"", story: "아픔을 딛고 스스로를 위로하는 성숙한 시선의 트랙." },
+          { side: "B", no: 12, title: "또르르... (feat. 미현, 밍기뉴, 버벌진트, 웨스턴 카잇)", duration: "04:29", credits: { lyrics: "최엘비, 버벌진트 외", composed: "구름", arranged: "구름" }, quote: "\"밤새 흘러내린 눈물과 여러 목소리가 겹쳐지는 합창\"", story: "버벌진트를 비롯한 다채로운 피처링진이 모여 깊은 여운을 만드는 곡." },
+          { side: "B", no: 13, title: "헨즈앞 / 망가", duration: "04:12", credits: { lyrics: "최엘비", composed: "구름", arranged: "구름" }, quote: "\"홍대 거리 위에서 마주한 청춘의 밤과 만화 같은 기억\"", story: "투 파트 구성으로 공간감과 시간의 흐름을 입체적으로 담아낸 트랙." },
+          { side: "B", no: 14, title: "물 (feat. jerd)", duration: "03:44", credits: { lyrics: "최엘비, jerd", composed: "구름", arranged: "구름" }, quote: "\"흐르는 물처럼 자연스럽게 흘려보내는 마음\"", story: "jerd의 감각적인 R&B 보컬이 어우러진 세련된 트랙." },
+          { side: "B", no: 15, title: "아마겟돈", duration: "04:18", credits: { lyrics: "최엘비", composed: "구름", arranged: "구름" }, quote: "\"한 세계가 끝나고 새로운 세계가 시작되는 마침표\"", story: "장대한 사운드로 《her.》의 서사를 완결짓는 클로징 트랙." }
+        ],
+        reviews: [
+          { user: "story_listener", rating: 4.8, tags: ["#트랙서사완벽", "#가사가시집"], comment: "최엘비표 스토리텔링의 진수. 'her. Intro'에서 'her.'로 이어지는 몰입감이 압도적입니다.", date: "3일 전" }
+        ]
+      },
+      {
+        album_id: "kr-2025-yumdda-07",
+        genre_group: "HIPHOP",
+        artist_key: "염따",
+        title: "살아숨셔 4",
+        artist: "염따",
+        artist_en: "YUMDDA",
+        release_year: 2025,
+        genre: ["힙합", "붐뱁 · 트랩"],
+        rating: 4.7,
+        main_credits: "작사: 염따 · 프로듀싱: 더 콰이엇, 파테코 등",
+        vinyl_color_css: "radial-gradient(circle at 30% 30%, #D97706, #18181B 78%)",
+        vinyl_color_name: "Metallic Gold & Black",
+        label_bg: "linear-gradient(135deg, #EAB308, #713F12)",
+        label_text: "#FEFCE8",
+        cover_style: {
+          bg: "linear-gradient(145deg, #1E190D 0%, #453714 55%, #0F0D07 100%)",
+          accent: "#FACC15",
+          motif: "vintage-arch",
+          edition: "LIVING & BREATHING VOL.4"
+        },
+        interpretation: {
+          headline: "유행어와 밈의 화제를 넘어 다시 '살아 숨 쉬는' 래퍼의 본질로 돌아온 연작의 네 번째 기록",
+          body: "염따의 시그니처 연작 시리즈 《살아숨셔》의 네 번째 정규 앨범입니다. 화려한 성공의 정점과 그 뒤에 찾아온 공허함, 그리고 다시 마이크 앞에 서서 호흡을 가다듬는 한 인간의 솔직한 이야기를 담았습니다.\n\n특히 '더콰이엇', 'ㄷ.R.E.A.M', '순정(純情)2025' 등에서 드러나는 오랜 동료들과의 우정과 힙합에 대한 변치 않는 애정이 묵직한 울림을 줍니다.",
+          sound_point: "정통 힙합 샘플링과 현대적 드럼이 조화를 이룬 직관적이고 타격감 있는 사운드",
+          vinyl_point: "메탈릭 골드와 블랙 투톤 바이닐이 상징하는 화려함과 고독의 공존"
+        },
+        chords: [261.63, 311.13, 392.00, 466.16],
+        tracks: [
+          { side: "A", no: 1, title: "갓생", duration: "03:08", credits: { lyrics: "염따", composed: "YUMDDA Studio", arranged: "YUMDDA Studio" }, quote: "\"치열하게 살아내는 오늘 하루가 곧 나만의 갓생\"", story: "특유의 에너지와 유머, 그리고 성실한 삶의 태도를 담은 오프닝 트랙." },
+          { side: "A", no: 2, title: "윽!", duration: "02:55", credits: { lyrics: "염따", composed: "YUMDDA Studio", arranged: "YUMDDA Studio" }, quote: "\"예상치 못한 순간 터져 나오는 날것의 감탄사\"", story: "직관적인 리듬과 거침없는 래핑이 돋보이는 곡." },
+          { side: "A", no: 3, title: "더콰이엇", duration: "03:42", credits: { lyrics: "염따", composed: "The Quiett", arranged: "The Quiett" }, quote: "\"오랜 세월 곁을 지켜준 동갑내기 친구에게 바치는 헌사\"", story: "84년생 동갑내기이자 음악적 동반자인 더 콰이엇과의 우정을 그린 진솔한 트랙." },
+          { side: "A", no: 4, title: "IE러니", duration: "03:19", credits: { lyrics: "염따", composed: "YUMDDA Studio", arranged: "YUMDDA Studio" }, quote: "\"화려한 무대 위 E와 혼자 남은 방 안 I 사이의 아이러니\"", story: "대중 앞의 모습과 내면의 고독 사이의 간극을 재치 있게 풀어낸 곡." },
+          { side: "A", no: 5, title: "ㄷ.R.E.A.M", duration: "03:36", credits: { lyrics: "염따", composed: "YUMDDA Studio", arranged: "YUMDDA Studio" }, quote: "\"돈과 꿈 사이에서 여전히 식지 않은 힙합에 대한 갈망\"", story: "우탱 클랜의 명곡 C.R.E.A.M.을 한국적 정서로 오마주한 Side A 클로징." },
+          { side: "B", no: 6, title: "순정(純情)2025", duration: "03:51", credits: { lyrics: "염따", composed: "YUMDDA Studio", arranged: "YUMDDA Studio" }, quote: "\"세월이 흘러도 변치 않는 순수한 열정과 사랑\"", story: "레트로한 감성과 묵직한 진심이 어우러진 Side B 오프닝." },
+          { side: "B", no: 7, title: "sWing", duration: "03:14", credits: { lyrics: "염따", composed: "YUMDDA Studio", arranged: "YUMDDA Studio" }, quote: "\"리듬 위를 자유롭게 유영하는 스윙 감각\"", story: "여유로운 그루브가 돋보이는 트랙." },
+          { side: "B", no: 8, title: "Y-3", duration: "03:22", credits: { lyrics: "염따", composed: "YUMDDA Studio", arranged: "YUMDDA Studio" }, quote: "\"자신만의 스타일과 취향을 선명하게 각인시키는 트랙\"", story: "감각적인 비트 위에 솔직한 라이프스타일을 녹여낸 곡." },
+          { side: "B", no: 9, title: "그때 우리는", duration: "04:05", credits: { lyrics: "염따", composed: "YUMDDA Studio", arranged: "YUMDDA Studio" }, quote: "\"아무것도 없었지만 모든 걸 꿈꿀 수 있었던 그때의 우리\"", story: "지나온 청춘의 시절을 회상하며 깊은 여운을 남기는 트랙." },
+          { side: "B", no: 10, title: "마", duration: "03:30", credits: { lyrics: "염따", composed: "YUMDDA Studio", arranged: "YUMDDA Studio" }, quote: "\"긴 호흡을 마무리하며 건네는 담백한 마지막 인사\"", story: "《살아숨셔 4》의 서사를 깔끔하게 매듭짓는 엔딩곡." }
+        ],
+        reviews: [
+          { user: "flex_84", rating: 4.7, tags: ["#시대를초월한명반", "#트랙서사완벽"], comment: "살아숨셔 시리즈 특유의 인간미와 날것의 힙합 정신이 살아있는 앨범. '더콰이엇'과 '그때 우리는'은 정말 뭉클합니다.", date: "2일 전" }
+        ]
+      },
+      {
+        album_id: "kr-2008-blackskirts-08",
+        genre_group: "INDIE",
+        artist_key: "검정치마",
+        title: "201 (Special Edition)",
+        artist: "검정치마",
+        artist_en: "The Black Skirts",
+        release_year: 2008,
+        genre: ["인디 록", "개러지 록"],
+        rating: 5.0,
+        main_credits: "전곡 작사·작곡·편곡: 조휴일 (Bryan Cho)",
+        vinyl_color_css: "radial-gradient(circle at 30% 30%, #FACC15, #18181B 80%)",
+        vinyl_color_name: "Neon Yellow & Black",
+        label_bg: "linear-gradient(135deg, #EAB308, #18181B)",
+        label_text: "#FEF9C3",
+        cover_style: {
+          bg: "linear-gradient(145deg, #1E1C10 0%, #423D17 55%, #0E0D08 100%)",
+          accent: "#FACC15",
+          motif: "geometric-grid",
+          edition: "2008 INDIE ROCK LANDMARK"
+        },
+        interpretation: {
+          headline: "한국 인디 록의 문법을 단숨에 바꾼 조휴일의 폭발적이고 낭만적인 데뷔작",
+          body: "뉴욕에서 활동하던 조휴일이 한국으로 돌아와 발표한 1집 《201》은 한국 대중음악상 최우수 모던록 음반상을 수상하며 인디 씬에 신선한 충격을 안겼습니다.\n\n거친 개러지 록의 질주감('좋아해줘', '강아지')과 영어·프랑스어·스페인어를 넘나드는 감각적인 가사, 그리고 시대를 초월한 명곡 'Antifreeze'의 서정성이 완벽한 균형을 이루는 한국 인디 록의 상징적 음반입니다.",
+          sound_point: "날카로운 텔레캐스터 기타 리프와 빈티지 신시사이저가 충돌하며 만드는 청춘의 에너지",
+          vinyl_point: "Side A 'Antifreeze'의 벅찬 엔딩과 Side B 다국어 트랙들의 이국적인 낭만"
+        },
+        chords: [293.66, 369.99, 440.00, 493.88],
+        tracks: [
+          { side: "A", no: 1, title: "좋아해줘", duration: "03:29", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"망설임 없이 상대의 마음을 두드리는 직설적이고 경쾌한 구애\"", story: "시원한 기타 리프와 솔직한 가사로 단번에 청자를 사로잡는 오프닝 트랙." },
+          { side: "A", no: 2, title: "Stand Still", duration: "03:45", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"You don't have to dance to a drum machine / Come on baby stand still\"", story: "관계 속에서 조급해하지 말고 그대로 머물러 달라고 노래하는 영어 트랙." },
+          { side: "A", no: 3, title: "강아지", duration: "03:18", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"연인 곁에서 순수하고 헌신적으로 머물고 싶은 마음\"", story: "경쾌한 리듬 위에 귀여우면서도 애틋한 순정을 담은 대표곡." },
+          { side: "A", no: 4, title: "상아", duration: "03:52", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"빛바랜 상아빛 기억처럼 아련한 청춘의 초상\"", story: "서정적인 멜로디 라인이 돋보이는 미드 템포 록 트랙." },
+          { side: "A", no: 5, title: "Antifreeze", duration: "04:04", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"얼어붙은 세상 속에서도 서로의 부동액이 되어 함께 녹아내리자\"", story: "한국 인디 음악사를 대표하는 불멸의 명곡으로 벅찬 낭만을 선사합니다." },
+          { side: "A", no: 6, title: "Tangled", duration: "03:36", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"얽히고설킨 감정과 관계의 혼란스러움을 담은 영어 가사\"", story: "담담하면서도 날카로운 시선이 돋보이는 트랙." },
+          { side: "A", no: 7, title: "Avant Garde Kim", duration: "03:12", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"틀에 갇히지 않은 자유로운 예술가적 자화상\"", story: "위트 넘치는 펑키 록 사운드로 Side A를 마무리하는 곡." },
+          { side: "B", no: 8, title: "Le Fou Muet", duration: "03:48", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"프랑스어로 '벙어리 광대'를 뜻하는 쓸쓸하고 연극적인 세레나데\"", story: "말없이 상대방 주위를 맴도는 화자의 정서를 섬세하게 그린 Side B 오프닝." },
+          { side: "B", no: 9, title: "Dientes", duration: "03:25", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"스페인어 제목 '치아' 아래 날카롭고 강렬한 개러지 록 에너지를 담은 곡\"", story: "거침없는 밴드 사운드가 폭발하는 트랙." },
+          { side: "B", no: 10, title: "Kiss And Tell", duration: "03:55", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"비밀스러운 입맞춤과 고백을 담은 로맨틱한 클로징\"", story: "2008년 오리지널 반의 대미를 장식하는 영문 록 발라드." },
+          { side: "B", no: 11, title: "Stand Still ('07 Korean Ver.)", duration: "03:49", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"한국어 가사로 재탄생해 또 다른 울림을 전하는 초기 버전\"", story: "2010년 스페셜 에디션에 수록된 한국어 버전 보너스 트랙." },
+          { side: "B", no: 12, title: "Fling; Fig From France", duration: "03:31", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"짧지만 강렬했던 한때의 로맨스를 기록한 보너스 트랙\"", story: "스페셜 에디션에서만 만날 수 있는 감각적인 인디 팝 트랙." },
+          { side: "B", no: 13, title: "I Like Watching You Go", duration: "04:08", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"멀어져 가는 뒷모습마저 사랑했던 기억의 여운\"", story: "스페셜 에디션의 마지막 페이지를 장식하는 서정적인 엔딩곡." }
+        ],
+        reviews: [
+          { user: "antifreeze_08", rating: 5.0, tags: ["#시대를초월한명반", "#가사가시집"], comment: "2008년에 나왔다는 게 믿기지 않을 만큼 지금 들어도 가장 세련된 사운드. 13곡 전곡이 보석 같습니다.", date: "1일 전" }
+        ]
+      },
+      {
+        album_id: "kr-2017-blackskirts-09",
+        genre_group: "INDIE",
+        artist_key: "검정치마",
+        title: "TEAM BABY",
+        artist: "검정치마",
+        artist_en: "The Black Skirts",
+        release_year: 2017,
+        genre: ["인디 록", "드림 팝"],
+        rating: 5.0,
+        main_credits: "전곡 작사·작곡·편곡: 조휴일",
+        vinyl_color_css: "radial-gradient(circle at 35% 35%, rgba(220, 38, 38, 0.88), rgba(127, 29, 29, 0.95) 78%)",
+        vinyl_color_name: "Translucent Ruby Red",
+        label_bg: "linear-gradient(135deg, #F43F5E, #881337)",
+        label_text: "#FFE4E6",
+        cover_style: {
+          bg: "linear-gradient(135deg, #2A0A12 0%, #581322 50%, #14070B 100%)",
+          accent: "#FB7185",
+          motif: "editorial-frame",
+          edition: "LOVE TRILOGY PART 1"
+        },
+        interpretation: {
+          headline: "사랑에 빠진 한 남자의 가장 순수하고 헌신적인 맹세를 기록한 사랑 3부작의 서막",
+          body: "조휴일이 예고한 '사랑 3부작'의 첫 번째 앨범 《TEAM BABY》는 이전의 냉소적이던 시선을 거두고, 한 사람을 향한 전폭적인 사랑과 낭만을 가장 따뜻하고 몽환적인 사운드로 그려냈습니다.\n\n'난 아니에요'의 다짐부터 '나랑 아니면', 그리고 장대한 여운을 남기는 'EVERYTHING'까지, 사랑의 가장 눈부신 순간을 영원히 박제한 걸작입니다.",
+          sound_point: "빈티지 아날로그 신시사이저와 공간감 넘치는 리버브 기타가 만드는 드림 팝 사운드",
+          vinyl_point: "루비 레드 투명 바이닐 위에서 '나랑 아니면'과 'EVERYTHING'이 이어지는 황홀한 클라이맥스"
+        },
+        chords: [220.00, 261.63, 329.63, 440.00],
+        tracks: [
+          { side: "A", no: 1, title: "난 아니에요", duration: "04:10", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"세상이 다 변해도 나는 그대 곁에 변치 않고 남겠다는 선언\"", story: "따뜻한 신스 패드와 함께 순수한 헌신을 노래하는 오프닝 트랙." },
+          { side: "A", no: 2, title: "Big Love", duration: "04:28", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"내 작은 품에 안기기엔 너무나 거대하고 눈부신 사랑\"", story: "벅차오르는 사랑의 크기를 드림 팝 사운드로 확장시킨 트랙." },
+          { side: "A", no: 3, title: "Diamond", duration: "03:54", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"어떤 시련 속에서도 부서지지 않고 빛나는 사랑의 가치\"", story: "경쾌하면서도 단단한 리듬감이 돋보이는 곡." },
+          { side: "A", no: 4, title: "Love is All", duration: "04:12", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"결국 우리를 살아가게 하는 유일한 해답은 사랑이라는 믿음\"", story: "보편적인 사랑의 찬가를 담은 트랙." },
+          { side: "A", no: 5, title: "내 고향 서울엔", duration: "04:35", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"익숙한 서울의 밤거리 위로 겹쳐지는 추억과 그리움\"", story: "서울이라는 공간에 대한 애틋한 정서를 담은 Side A 클로징." },
+          { side: "B", no: 6, title: "폭죽과 풍선들", duration: "04:02", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"밤하늘을 수놓는 축제처럼 찬란한 둘만의 순간\"", story: "낭만적인 상상력이 가득한 Side B 오프닝 트랙." },
+          { side: "B", no: 7, title: "한시 오분 (1:05)", duration: "03:45", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"새벽 한시 오분, 도시가 잠든 뒤 시작되는 우리만의 비밀\"", story: "심야의 고요하고 친밀한 공기를 고스란히 담은 곡." },
+          { side: "B", no: 8, title: "나랑 아니면", duration: "04:22", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"나랑 아니면 누구와 이 아름다운 밤을 함께할 수 있겠냐는 고백\"", story: "조휴일 특유의 로맨틱한 어법이 정점에 달한 대표곡." },
+          { side: "B", no: 9, title: "혜야", duration: "04:18", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"이름을 부르는 것만으로도 가슴이 저며오는 서정적인 발라드\"", story: "담백한 보컬과 깊은 울림이 인상적인 트랙." },
+          { side: "B", no: 10, title: "EVERYTHING", duration: "04:51", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"You are my everything / 내 모든 걸 다 가져가도 좋아\"", story: "아득하게 퍼지는 기타 리버브와 함께 끝없는 여운을 남기는 엔딩 명곡." }
+        ],
+        reviews: [
+          { user: "ruby_team", rating: 5.0, tags: ["#가사가시집", "#새벽감성"], comment: "사랑에 빠진 사람이 들을 수 있는 가장 완벽한 사운드트랙. 'EVERYTHING'의 잔향은 바이닐로 들을 때 완성됩니다.", date: "1일 전" }
+        ]
+      },
+      {
+        album_id: "kr-2019-blackskirts-10",
+        genre_group: "INDIE",
+        artist_key: "검정치마",
+        title: "THIRSTY",
+        artist: "검정치마",
+        artist_en: "The Black Skirts",
+        release_year: 2019,
+        genre: ["인디 록", "사이키델릭 록"],
+        rating: 4.9,
+        main_credits: "전곡 작사·작곡·편곡: 조휴일",
+        vinyl_color_css: "radial-gradient(circle at 30% 30%, #7F1D1D, #09090B 80%)",
+        vinyl_color_name: "Deep Burgundy & Black",
+        label_bg: "linear-gradient(135deg, #991B1B, #18181B)",
+        label_text: "#FEE2E2",
+        cover_style: {
+          bg: "linear-gradient(145deg, #1A0808 0%, #3F1111 55%, #0B0505 100%)",
+          accent: "#F87171",
+          motif: "vintage-arch",
+          edition: "LOVE TRILOGY PART 2"
+        },
+        interpretation: {
+          headline: "순수했던 사랑의 뒷면에 도사린 갈증, 집착, 그리고 어두운 욕망을 탐구한 Part 2",
+          body: "《TEAM BABY》가 사랑의 눈부신 낮을 그렸다면, 사랑 3부작의 두 번째 작품 《THIRSTY》는 사랑이 변질되고 갈증으로 치닫는 깊은 밤을 다룹니다.\n\n트럼프 카드의 'Queen of Diamonds'와 'King of Hurts'를 배치한 구성, 그리고 '섬', '상수역', '하와이 검은 모래'로 이어지는 짙고 퇴폐적인 밴드 사운드는 조휴일의 스토리텔링 스펙트럼을 한 차원 확장시켰습니다.",
+          sound_point: "묵직한 베이스와 사이키델릭한 기타 톤, 영화적 긴장감을 조성하는 12트랙 구성",
+          vinyl_point: "Side A '상수역'의 서늘한 도시 정서에서 Side B '하와이 검은 모래'로 이어지는 어두운 낭만"
+        },
+        chords: [196.00, 233.08, 293.66, 369.99],
+        tracks: [
+          { side: "A", no: 1, title: "틀린질문", duration: "03:48", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"처음부터 잘못 던져진 질문 속에서 시작된 관계의 균열\"", story: "어둡고 서늘한 분위기로 《THIRSTY》의 막을 여는 오프닝." },
+          { side: "A", no: 2, title: "Lester Burnham", duration: "04:02", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"영화 아메리칸 뷰티의 주인공처럼 일상의 권태를 깨뜨리는 욕망\"", story: "위태로운 중년의 욕망과 자유를 모티프로 한 트랙." },
+          { side: "A", no: 3, title: "섬 (Queen of Diamonds)", duration: "04:15", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"다이아몬드 퀸처럼 차갑고 매혹적인 고립의 섬\"", story: "몽환적이고 중독적인 멜로디로 사랑받는 대표 수록곡." },
+          { side: "A", no: 4, title: "상수역", duration: "04:29", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"밤늦은 상수역 골목에 내려앉은 쓸쓸한 도시의 청춘들\"", story: "구체적인 공간의 정서와 후반부 영어 코러스가 깊은 인상을 남기는 곡." },
+          { side: "A", no: 5, title: "광견일기", duration: "03:56", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"길들여지지 않은 본능과 사랑의 상처를 기록한 일기\"", story: "거친 록 사운드와 아웃트로 영어 가사가 어우러진 트랙." },
+          { side: "A", no: 6, title: "Bollywood", duration: "03:41", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"화려한 영화 세트장처럼 허구와 진실이 뒤섞인 사랑\"", story: "이국적인 리듬감으로 Side A를 마무리하는 곡." },
+          { side: "B", no: 7, title: "빨간 나를", duration: "04:08", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"붉게 물든 내면의 상처와 열정을 직시하는 고백\"", story: "강렬한 색채 대비로 Side B의 문을 여는 트랙." },
+          { side: "B", no: 8, title: "Put Me On Drugs", duration: "03:52", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"사랑이라는 가장 지독한 중독에 대한 은유\"", story: "몽롱하고 사이키델릭한 기타 사운드가 압권인 영어 트랙." },
+          { side: "B", no: 9, title: "하와이 검은 모래", duration: "04:34", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"화산재가 만든 검은 모래 해변처럼 어둡지만 아름다운 기억\"", story: "쓸쓸하면서도 웅장한 서정성이 돋보이는 후반부 하이라이트." },
+          { side: "B", no: 10, title: "맑고 묽게", duration: "03:45", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"짙었던 감정이 조금씩 희석되어 가는 투명한 순간\"", story: "섬세한 어쿠스틱 질감이 마음을 울리는 트랙." },
+          { side: "B", no: 11, title: "그늘은 그림자로", duration: "04:12", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"빛이 강할수록 짙어지는 그림자처럼 남은 사랑의 흔적\"", story: "문학적인 가사와 깊이 있는 편곡이 돋보이는 곡." },
+          { side: "B", no: 12, title: "피와 갈증 (King of Hurts)", duration: "04:40", credits: { lyrics: "조휴일", composed: "조휴일", arranged: "조휴일" }, quote: "\"상처의 왕이 되어 마침내 갈증의 끝을 마주하는 피날레\"", story: "3번 트랙 'Queen of Diamonds'와 대칭을 이루며 앨범을 완결짓는 엔딩곡." }
+        ],
+        reviews: [
+          { user: "sangsu_night", rating: 4.9, tags: ["#트랙서사완벽", "#새벽감성"], comment: "TEAM BABY와 나란히 두고 들으면 사랑의 명암이 완벽하게 대조됩니다. '섬'과 '하와이 검은 모래'는 정말 압도적이에요.", date: "2일 전" }
+        ]
+      },
+      {
+        album_id: "kr-2017-hyukoh-11",
+        genre_group: "INDIE",
+        artist_key: "혁오",
+        title: "23",
+        artist: "혁오",
+        artist_en: "HYUKOH",
+        release_year: 2017,
+        genre: ["얼터너티브 록", "인디 록"],
+        rating: 4.9,
+        main_credits: "작사·작곡: 오혁 · 편곡·연주: 혁오 (오혁, 임현제, 임동건, 이인우)",
+        vinyl_color_css: "radial-gradient(circle at 30% 30%, #27272A, #09090B 80%)",
+        vinyl_color_name: "Matte Charcoal Black",
+        label_bg: "linear-gradient(135deg, #3F3F46, #09090B)",
+        label_text: "#F4F4F5",
+        cover_style: {
+          bg: "linear-gradient(135deg, #121215 0%, #27272E 55%, #09090B 100%)",
+          accent: "#A1A1AA",
+          motif: "circle-minimal",
+          edition: "2017 FIRST FULL ALBUM"
+        },
+        interpretation: {
+          headline: "스물셋 청춘이 마주한 찬란한 공허와 불안의 나이테를 새긴 밴드 사운드의 정점",
+          body: "혁오의 첫 정규 앨범 《23》은 밴드 멤버들이 스물셋의 나이에 느꼈던 무력감, 방황, 그리고 그럼에도 타오르는 젊음의 에너지를 12트랙에 응축한 작품입니다.\n\n한국어, 영어, 중국어(Wanli万里)를 자유롭게 넘나들며 언어의 장벽을 넘어선 보편적 청춘의 초상을 그려냈고, 임현제의 서늘한 기타와 이인우의 역동적인 드러밍이 한국 밴드 음악의 수준을 한 단계 끌어올렸습니다.",
+          sound_point: "공간을 가르는 날카로운 기타 톤과 폭발적인 다이내믹 레인지의 4인조 밴드 앙상블",
+          vinyl_point: "Side A 'TOMBOY'의 벅찬 합창과 Side B 'Wanli万里'의 광활한 사운드스케이프"
+        },
+        chords: [196.00, 246.94, 293.66, 369.99],
+        tracks: [
+          { side: "A", no: 1, title: "Burning Youth", duration: "04:01", credits: { lyrics: "오혁", composed: "오혁", arranged: "혁오" }, quote: "\"Remember our history's not misery / We're not so wrong\"", story: "타오르는 젊음의 한가운데서 서로의 존재를 확인하는 웅장한 오프닝 트랙." },
+          { side: "A", no: 2, title: "Tokyo Inn", duration: "03:35", credits: { lyrics: "오혁", composed: "오혁", arranged: "혁오" }, quote: "\"Shy away, pined away, I faded away\"", story: "낯선 도시 도쿄의 밤거리에서 느낀 쓸쓸함과 경쾌한 리듬의 대비가 돋보이는 곡." },
+          { side: "A", no: 3, title: "가죽자켓", duration: "03:32", credits: { lyrics: "오혁", composed: "오혁", arranged: "혁오" }, quote: "\"차가운 바람을 막아주던 낡은 가죽자켓의 무게\"", story: "강렬한 개러지 록 리프와 직설적인 한국어 가사가 폭발하는 트랙." },
+          { side: "A", no: 4, title: "TOMBOY", duration: "04:04", credits: { lyrics: "오혁", composed: "오혁", arranged: "혁오" }, quote: "\"젊은 우리 나이테는 잘 보이지 않고, 찬란한 빛에 눈이 부셔\"", story: "청춘의 두려움과 찬란함을 동시에 노래하며 세대를 대표하는 앤섬이 된 타이틀곡." },
+          { side: "A", no: 5, title: "2002WorldCup", duration: "03:48", credits: { lyrics: "오혁", composed: "오혁", arranged: "혁오" }, quote: "\"모두가 하나 되어 열광하던 2002년 여름의 기억\"", story: "어린 시절의 집단적 기억을 몽환적이고 서정적인 록 사운드로 풀어낸 곡." },
+          { side: "A", no: 6, title: "Jesus lived in a motel room", duration: "03:52", credits: { lyrics: "오혁", composed: "오혁", arranged: "혁오" }, quote: "\"가장 낮고 외로운 곳에서 구원과 위로를 묻는 시선\"", story: "묵직한 베이스 라인과 고독한 보컬이 깊은 여운을 남기는 Side A 클로징." },
+          { side: "B", no: 7, title: "Wanli万里", duration: "04:28", credits: { lyrics: "오혁", composed: "오혁", arranged: "혁오" }, quote: "\"끝없이 펼쳐진 만리의 길 위에서 마주한 광활한 고독\"", story: "중국어 가사와 대서사시 같은 밴드 연주가 압도적인 스케일을 보여주는 Side B 오프닝." },
+          { side: "B", no: 8, title: "Die alone", duration: "03:41", credits: { lyrics: "오혁", composed: "오혁", arranged: "혁오" }, quote: "\"결국 혼자서 마주해야 하는 삶의 본질에 대한 담담한 응시\"", story: "절제된 연주와 오혁의 허스키한 음색이 빛나는 영어 트랙." },
+          { side: "B", no: 9, title: "지정석", duration: "03:56", credits: { lyrics: "오혁", composed: "오혁", arranged: "혁오" }, quote: "\"정해진 자리 위에서 반복되는 일상의 권태와 이탈\"", story: "한국어 가사의 섬세한 정서가 돋보이는 미드 템포 록 넘버." },
+          { side: "B", no: 10, title: "Simon", duration: "03:29", credits: { lyrics: "오혁", composed: "오혁", arranged: "혁오" }, quote: "\"이름 없는 청춘의 초상을 비추는 담백한 스케치\"", story: "경쾌하면서도 쓸쓸한 여운을 남기는 영어 트랙." },
+          { side: "B", no: 11, title: "Paul", duration: "04:15", credits: { lyrics: "오혁", composed: "오혁", arranged: "혁오" }, quote: "\"어쿠스틱 기타 선율 위로 흐르는 가장 순수하고 고요한 고백\"", story: "화려한 이펙트를 걷어내고 목소리의 진심을 전하는 발라드." },
+          { side: "B", no: 12, title: "Surf boy", duration: "03:38", credits: { lyrics: "오혁", composed: "오혁", arranged: "혁오" }, quote: "\"거친 파도 위를 가르며 나아가는 자유로운 영혼의 엔딩\"", story: "시원한 질주감으로 《23》의 긴 여정을 마무리하는 클로징 트랙." }
+        ],
+        reviews: [
+          { user: "hyukoh_23", rating: 5.0, tags: ["#사운드미학", "#시대를초월한명반"], comment: "TOMBOY에서 Wanli万里로 이어지는 밴드 사운드의 스케일은 한국 인디 씬의 자랑입니다.", date: "2일 전" }
+        ]
+      },
+      {
+        album_id: "kr-2019-jannabi-12",
+        genre_group: "INDIE",
+        artist_key: "잔나비",
+        title: "전설 (LEGEND)",
+        artist: "잔나비",
+        artist_en: "JANNABI",
+        release_year: 2019,
+        genre: ["인디 록", "레트로 팝"],
+        rating: 4.9,
+        main_credits: "작사: 최정훈 · 작곡: 최정훈, 김도형, 유영현 · 편곡: 잔나비",
+        vinyl_color_css: "radial-gradient(circle at 30% 30%, #D97706, #78350F 80%)",
+        vinyl_color_name: "Vintage Amber",
+        label_bg: "linear-gradient(135deg, #B45309, #451A03)",
+        label_text: "#FEF3C7",
+        cover_style: {
+          bg: "linear-gradient(155deg, #27211A 0%, #4A3B2C 55%, #181410 100%)",
+          accent: "#FBBF24",
+          motif: "vintage-arch",
+          edition: "2019 2ND FULL ALBUM"
+        },
+        interpretation: {
+          headline: "우리 모두의 청춘이 훗날 한 편의 전설로 기억되길 바라는 문학적인 레트로 록",
+          body: "잔나비의 정규 2집 《전설》은 6070 브리티시 록의 유산과 한국 옛 가요의 서정성을 아날로그 감성으로 복원해 낸 수작입니다.\n\n전곡에 영문 부제를 병기하며 한 편의 동화책이자 시집 같은 구성을 취했고, '주저하는 연인들을 위해'의 국민적 사랑과 '꿈과 책과 힘과 벽'의 깊은 철학적 울림이 세대를 아우르는 감동을 선사했습니다.",
+          sound_point: "빈티지 오르간, 현악 편곡, 아날로그 테이프 질감이 어우러진 따뜻한 록 사운드",
+          vinyl_point: "빈티지 앰버 컬러 바이닐이 턴테이블 위에서 빛날 때 극대화되는 1970년대 레코드 감성"
+        },
+        chords: [293.66, 369.99, 440.00, 554.37],
+        tracks: [
+          { side: "A", no: 1, title: "나의 기쁨 나의 노래 (Intro) (Good Good Night)", duration: "03:38", credits: { lyrics: "최정훈", composed: "최정훈, 김도형, 유영현", arranged: "잔나비" }, quote: "\"해 질 녘 골목길에서 부르던 우리의 영원한 청춘가\"", story: "동화책의 첫 페이지를 펼치듯 따뜻하게 시작하는 오프닝." },
+          { side: "A", no: 2, title: "투게더! (TOGETHER!)", duration: "03:15", credits: { lyrics: "최정훈", composed: "최정훈, 김도형, 유영현", arranged: "잔나비" }, quote: "\"혼자가 아닌 함께이기에 두렵지 않은 청춘의 행진\"", story: "경쾌한 브라스와 합창이 어우러진 에너지 넘치는 트랙." },
+          { side: "A", no: 3, title: "조이풀 조이풀 (joyful joyful)", duration: "03:42", credits: { lyrics: "최정훈", composed: "최정훈, 김도형, 유영현", arranged: "잔나비" }, quote: "\"삶의 기쁨을 온몸으로 노래하는 레트로 팝 넘버\"", story: "흥겨운 리듬과 화려한 편곡이 돋보이는 곡." },
+          { side: "A", no: 4, title: "거울 (mirror)", duration: "03:54", credits: { lyrics: "최정훈", composed: "최정훈, 김도형, 유영현", arranged: "잔나비" }, quote: "\"거울 속에 비친 낯선 내 모습을 마주하는 성찰의 시간\"", story: "서정적인 멜로디와 섬세한 감성이 빛나는 트랙." },
+          { side: "A", no: 5, title: "우리 애는요 (about a boy)", duration: "03:28", credits: { lyrics: "최정훈", composed: "최정훈, 김도형, 유영현", arranged: "잔나비" }, quote: "\"어른이 되어가는 소년의 순수한 마음을 담은 스케치\"", story: "따뜻한 시선으로 청춘의 한 단면을 포착한 곡." },
+          { side: "A", no: 6, title: "DOLMARO", duration: "03:49", credits: { lyrics: "최정훈", composed: "최정훈, 김도형, 유영현", arranged: "잔나비" }, quote: "\"오래된 골목 돌마로 위를 걷던 어린 시절의 발자국\"", story: "향수를 자극하는 연주와 보컬로 Side A를 마무리하는 트랙." },
+          { side: "B", no: 7, title: "전설 (LEGEND)", duration: "04:12", credits: { lyrics: "최정훈", composed: "최정훈, 김도형, 유영현", arranged: "잔나비" }, quote: "\"우리의 평범한 오늘이 훗날 누군가의 전설이 되기를\"", story: "웅장한 밴드 사운드로 Side B의 서막을 여는 동명 타이틀곡." },
+          { side: "B", no: 8, title: "주저하는 연인들을 위해 (For Lovers Who Hesitate)", duration: "04:25", credits: { lyrics: "최정훈", composed: "최정훈, 김도형, 유영현", arranged: "잔나비" }, quote: "\"나는 읽기 쉬운 마음이야, 당신도 스윽 훑고 가셔요\"", story: "한국 대중음악사에 길이 남을 아름다운 가사와 멜로디의 대표 명곡." },
+          { side: "B", no: 9, title: "신나는 잠 (geum ui hwan hyang)", duration: "03:36", credits: { lyrics: "최정훈", composed: "최정훈, 김도형, 유영현", arranged: "잔나비" }, quote: "\"금의환향을 꿈꾸며 잠드는 고단하고 행복한 밤\"", story: "위트 있는 제목과 따뜻한 선율이 어우러진 곡." },
+          { side: "B", no: 10, title: "나쁜 꿈 (bad dreams)", duration: "04:08", credits: { lyrics: "최정훈", composed: "최정훈, 김도형, 유영현", arranged: "잔나비" }, quote: "\"새벽을 뒤척이게 만드는 불안한 꿈의 그림자\"", story: "드라마틱한 전개와 감정의 고조가 인상적인 트랙." },
+          { side: "B", no: 11, title: "새 어둠 새 눈 (land of night)", duration: "04:19", credits: { lyrics: "최정훈", composed: "최정훈, 김도형, 유영현", arranged: "잔나비" }, quote: "\"깊은 어둠을 지나 새로운 눈으로 세상을 바라보는 순간\"", story: "사이키델릭하고 몽환적인 록 사운드가 돋보이는 곡." },
+          { side: "B", no: 12, title: "꿈과 책과 힘과 벽 (dreams, books, power and walls)", duration: "04:58", credits: { lyrics: "최정훈", composed: "최정훈, 김도형, 유영현", arranged: "잔나비" }, quote: "\"해가 지고 달이 뜨는 그 사이, 조금씩 어른이 되어가는 우리\"", story: "모든 청춘의 가슴을 울리는 깊은 여운의 클로징 명곡." }
+        ],
+        reviews: [
+          { user: "legend_vinyl", rating: 5.0, tags: ["#가사가시집", "#시대를초월한명반"], comment: "가사집을 펼쳐놓고 처음부터 끝까지 들으면 한 편의 위대한 문학 작품을 읽은 듯합니다.", date: "3일 전" }
+        ]
+      },
+      {
+        album_id: "kr-2020-meaningfulstone-13",
+        genre_group: "INDIE",
+        artist_key: "김뜻돌",
+        title: "꿈에서 걸려온 전화",
+        artist: "김뜻돌",
+        artist_en: "Meaningful Stone",
+        release_year: 2020,
+        genre: ["인디 록", "드림 팝 · 포크"],
+        rating: 4.9,
+        main_credits: "전곡 작사·작곡: 김뜻돌 · 피처링: 정우",
+        vinyl_color_css: "radial-gradient(circle at 30% 30%, #A78BFA, #4C1D95 80%)",
+        vinyl_color_name: "Lavender Dream Purple",
+        label_bg: "linear-gradient(135deg, #7C3AED, #2E1065)",
+        label_text: "#EDE9FE",
+        cover_style: {
+          bg: "linear-gradient(145deg, #1A1229 0%, #3B2361 55%, #0E0917 100%)",
+          accent: "#C4B5FD",
+          motif: "circle-minimal",
+          edition: "2020 DEBUT FULL ALBUM"
+        },
+        interpretation: {
+          headline: "현실과 꿈의 경계에서 걸려온 한 통의 전화처럼, 서툴고 찬란한 청춘의 기록",
+          body: "싱어송라이터 김뜻돌의 정규 1집 《꿈에서 걸려온 전화》는 한국 대중음악상 올해의 신인을 거머쥐며 인디 씬의 새로운 아이콘 탄생을 알린 작품입니다.\n\n포크의 섬세한 어쿠스틱 감성부터 슈게이징과 사이키델릭 록의 폭발적인 사운드까지 자유롭게 오가며, '작은 종말', '나빗가루', '삐뽀삐뽀' 등 잊히지 않는 몽환적 서사를 완성했습니다.",
+          sound_point: "담백한 포크 기타에서 몽환적인 드림 팝·슈게이징 사운드로 확장되는 다이내믹",
+          vinyl_point: "라벤더 퍼플 바이닐의 몽환적 색감과 '꿈에서 걸려온 전화'의 신비로운 무드"
+        },
+        chords: [246.94, 311.13, 369.99, 466.16],
+        tracks: [
+          { side: "A", no: 1, title: "꿈에서 걸려온 전화", duration: "04:12", credits: { lyrics: "김뜻돌", composed: "김뜻돌", arranged: "김뜻돌" }, quote: "\"꿈과 현실의 경계를 넘어 수화기 너머로 들려오는 아득한 목소리\"", story: "몽환적인 기타 리버브와 함께 앨범의 신비로운 세계로 안내하는 타이틀곡." },
+          { side: "A", no: 2, title: "이름이 없는 사람", duration: "03:45", credits: { lyrics: "김뜻돌", composed: "김뜻돌", arranged: "김뜻돌" }, quote: "\"무수한 군중 속에서 이름 없이 스쳐 지나가는 고독한 존재들\"", story: "서정적인 멜로디와 깊이 있는 가사가 돋보이는 트랙." },
+          { side: "A", no: 3, title: "작은 종말 (feat. 정우)", duration: "04:28", credits: { lyrics: "김뜻돌, 정우", composed: "김뜻돌", arranged: "김뜻돌" }, quote: "\"우리의 세계가 무너지는 작은 종말의 순간에도 함께 머무는 위로\"", story: "싱어송라이터 정우와의 아름다운 하모니가 깊은 울림을 주는 명곡." },
+          { side: "A", no: 4, title: "나빗가루", duration: "03:54", credits: { lyrics: "김뜻돌", composed: "김뜻돌", arranged: "김뜻돌" }, quote: "\"손끝에 묻어난 반짝이는 나빗가루처럼 아련한 기억의 흔적\"", story: "동화적이면서도 서늘한 이미지가 인상적인 트랙." },
+          { side: "A", no: 5, title: "아참,", duration: "01:48", credits: { lyrics: "김뜻돌", composed: "김뜻돌", arranged: "김뜻돌" }, quote: "\"문득 떠오른 사소한 기억을 쉼표처럼 남기는 짧은 조각\"", story: "Side A에서 Side B로 넘어가기 전 여운을 남기는 인터루드적 트랙." },
+          { side: "A", no: 6, title: "보물찾기", duration: "03:39", credits: { lyrics: "김뜻돌", composed: "김뜻돌", arranged: "김뜻돌" }, quote: "\"일상 어딘가에 숨겨진 반짝이는 순간을 찾아 떠나는 발걸음\"", story: "경쾌하고 산뜻한 밴드 사운드가 돋보이는 Side A 클로징." },
+          { side: "B", no: 7, title: "성큼성큼", duration: "03:42", credits: { lyrics: "김뜻돌", composed: "김뜻돌", arranged: "김뜻돌" }, quote: "\"망설임을 뒤로하고 나만의 보폭으로 걸어 나가는 다짐\"", story: "단단한 리듬감과 긍정적인 에너지가 느껴지는 Side B 오프닝." },
+          { side: "B", no: 8, title: "삐뽀삐뽀", duration: "03:58", credits: { lyrics: "김뜻돌", composed: "김뜻돌", arranged: "김뜻돌" }, quote: "\"마음속 비상벨이 울릴 때 터져 나오는 솔직한 구조 신호\"", story: "강렬한 록 에너지와 중독적인 멜로디가 폭발하는 대표곡." },
+          { side: "B", no: 9, title: "실패하지 않는 사랑이 있나요", duration: "04:15", credits: { lyrics: "김뜻돌", composed: "김뜻돌", arranged: "김뜻돌" }, quote: "\"상처받을 줄 알면서도 다시 사랑할 수밖에 없는 우리의 질문\"", story: "애절한 보컬과 서정적인 편곡이 마음을 두드리는 발라드." },
+          { side: "B", no: 10, title: "샤워를 해야해", duration: "03:29", credits: { lyrics: "김뜻돌", composed: "김뜻돌", arranged: "김뜻돌" }, quote: "\"하루의 먼지와 감정을 씻어내는 가장 일상적인 의식\"", story: "소소한 일상의 언어로 깊은 공감을 자아내는 트랙." },
+          { side: "B", no: 11, title: "삐뽀삐뽀 (2018)", duration: "03:51", credits: { lyrics: "김뜻돌", composed: "김뜻돌", arranged: "김뜻돌" }, quote: "\"초기 데모의 날것 그대로의 감성이 담긴 또 다른 기록\"", story: "앨범의 시작과 현재를 연결하며 여운을 남기는 보너스 엔딩." }
+        ],
+        reviews: [
+          { user: "dream_phone", rating: 4.9, tags: ["#새벽감성", "#가사가시집"], comment: "'작은 종말'과 '꿈에서 걸려온 전화'는 새벽에 들으면 정말 다른 차원으로 데려다주는 느낌입니다.", date: "4일 전" }
+        ]
+      },
+      {
+        album_id: "kr-2021-meaningfulstone-14",
+        genre_group: "INDIE",
+        artist_key: "김뜻돌",
+        title: "COBALT",
+        artist: "김뜻돌",
+        artist_en: "Meaningful Stone",
+        release_year: 2021,
+        genre: ["인디 록", "얼터너티브 록"],
+        rating: 4.8,
+        main_credits: "전곡 작사·작곡: 김뜻돌",
+        vinyl_color_css: "radial-gradient(circle at 30% 30%, #2563EB, #1E3A8A 80%)",
+        vinyl_color_name: "Deep Cobalt Blue",
+        label_bg: "linear-gradient(135deg, #1D4ED8, #172554)",
+        label_text: "#DBEAFE",
+        cover_style: {
+          bg: "linear-gradient(145deg, #09152E 0%, #1E3A8A 55%, #060D1C 100%)",
+          accent: "#60A5FA",
+          motif: "editorial-frame",
+          edition: "2021 45RPM EP EDITION"
+        },
+        interpretation: {
+          headline: "짙푸른 코발트빛 파도처럼 시원하고 강렬하게 쏟아지는 밴드 록의 쾌감",
+          body: "정규 1집의 몽환적인 꿈에서 깨어나, 더욱 선명하고 역동적인 록 사운드로 도약한 EP 《COBALT》입니다.\n\n동명 타이틀곡 'COBALT'의 시원한 질주감부터 비 오는 거리의 낭만을 담은 '비 오는 거리에서 춤을 추자', '비 오는 망원로'까지 5트랙이 한 편의 청춘 영화처럼 밀도 높게 응축되어 있습니다.",
+          sound_point: "선명한 코발트 블루를 연상시키는 시원한 일렉트릭 기타와 타이트한 밴드 그루브",
+          vinyl_point: "45 RPM 12인치 바이닐로 감상할 때 더욱 선명하게 살아나는 드럼과 기타의 타격감"
+        },
+        chords: [261.63, 329.63, 392.00, 493.88],
+        tracks: [
+          { side: "A", no: 1, title: "COBALT", duration: "03:44", credits: { lyrics: "김뜻돌", composed: "김뜻돌", arranged: "김뜻돌" }, quote: "\"짙푸른 코발트빛 하늘 아래 거침없이 달려 나가는 해방감\"", story: "시원하게 뻗어 나가는 보컬과 기타 사운드가 압권인 타이틀곡." },
+          { side: "A", no: 2, title: "중요해", duration: "03:32", credits: { lyrics: "김뜻돌", composed: "김뜻돌", arranged: "김뜻돌" }, quote: "\"사소해 보이는 것들이 사실은 내 삶을 지탱하는 가장 중요한 이유\"", story: "경쾌한 리듬 속에 진솔한 메시지를 담은 Side A 클로징." },
+          { side: "B", no: 3, title: "비 오는 거리에서 춤을 추자", duration: "03:58", credits: { lyrics: "김뜻돌", composed: "김뜻돌", arranged: "김뜻돌" }, quote: "\"쏟아지는 빗줄기마저 축제로 만드는 청춘의 낭만\"", story: "비 오는 날의 우울을 설레는 춤으로 바꾸는 Side B 오프닝." },
+          { side: "B", no: 4, title: "비 오는 망원로", duration: "04:05", credits: { lyrics: "김뜻돌", composed: "김뜻돌", arranged: "김뜻돌" }, quote: "\"익숙한 망원동 골목길에 내려앉은 비 냄새와 그리움\"", story: "구체적인 공간의 풍경과 서정적인 멜로디가 어우러진 곡." },
+          { side: "B", no: 5, title: "훨훨", duration: "04:19", credits: { lyrics: "김뜻돌", composed: "김뜻돌", arranged: "김뜻돌" }, quote: "\"무거운 마음을 털어내고 바람을 타고 훨훨 날아오르는 순간\"", story: "시원한 여운과 함께 자유로운 비상을 그리는 엔딩 트랙." }
+        ],
+        reviews: [
+          { user: "mangwon_rain", rating: 4.8, tags: ["#사운드미학", "#새벽감성"], comment: "비 오는 날 '비 오는 거리에서 춤을 추자'와 '비 오는 망원로'를 연달아 들으면 완벽합니다.", date: "5일 전" }
+        ]
+      },
+      {
+        album_id: "kr-2016-bigbang-15",
+        genre_group: "KPOP",
+        artist_key: "빅뱅",
+        title: "MADE",
+        artist: "빅뱅",
+        artist_en: "BIGBANG",
+        release_year: 2016,
+        genre: ["K-POP", "힙합 · 록 · R&B"],
+        rating: 4.9,
+        main_credits: "작사·작곡: G-DRAGON, T.O.P, TEDDY, 태양 등",
+        vinyl_color_css: "radial-gradient(circle at 30% 30%, #18181B, #09090B 80%)",
+        vinyl_color_name: "Piano Black 5-Stripe",
+        label_bg: "linear-gradient(135deg, #F4F4F5, #71717A)",
+        label_text: "#09090B",
+        cover_style: {
+          bg: "linear-gradient(145deg, #09090B 0%, #1F1F24 55%, #050507 100%)",
+          accent: "#F4F4F5",
+          motif: "letter-lines",
+          edition: "10TH ANNIVERSARY FULL ALBUM"
+        },
+        interpretation: {
+          headline: "K-POP의 한계를 확장하며 10년의 내공을 집대성한 걸작 정규 앨범",
+          body: "2015년 M·A·D·E 싱글 시리즈를 거쳐 완성된 정규 앨범 《MADE》는 모든 수록곡이 타이틀곡이라 불릴 만큼 압도적인 완성도와 파급력을 증명한 K-POP의 기념비적 작품입니다.\n\n강렬한 힙합 트랙('뱅뱅뱅', '쩔어')부터 얼터너티브 록 감성의 '맨정신', 그리고 깊은 서정성과 진심을 담은 'LOSER', 'IF YOU', 'LAST DANCE'까지 다섯 멤버의 개성과 시너지가 최고조에 달한 기록입니다.",
+          sound_point: "TEDDY와 G-DRAGON이 주도한 장르의 경계를 허무는 하이브리드 사운드 프로덕션",
+          vinyl_point: "Side A의 감성적 서사('에라 모르겠다', 'LAST DANCE', 'LOSER')와 Side B의 폭발적 에너지('뱅뱅뱅', '맨정신')"
+        },
+        chords: [220.00, 261.63, 329.63, 493.88],
+        tracks: [
+          { side: "A", no: 1, title: "에라 모르겠다 (FXXK IT)", duration: "03:52", credits: { lyrics: "TEDDY, G-DRAGON, T.O.P", composed: "TEDDY, G-DRAGON, R.Tee", arranged: "TEDDY, R.Tee" }, quote: "\"복잡한 고민은 잠시 내려놓고 리듬에 몸을 맡기는 유쾌한 해방감\"", story: "그루비한 미드 템포 힙합 비트와 위트 있는 가사가 어우러진 타이틀곡." },
+          { side: "A", no: 2, title: "LAST DANCE", duration: "04:40", credits: { lyrics: "G-DRAGON, T.O.P, 태양", composed: "G-DRAGON, 전용준", arranged: "서원진, 24" }, quote: "\"영원할 것 같던 무대 위에서 팬들과 함께 추는 마지막 춤의 약속\"", story: "담담한 피아노 선율 위에 멤버들의 진심을 담은 감동적인 R&B 발라드." },
+          { side: "A", no: 3, title: "GIRLFRIEND", duration: "03:49", credits: { lyrics: "TEDDY, G-DRAGON, T.O.P", composed: "TEDDY, G-DRAGON, CHOICE37", arranged: "TEDDY, CHOICE37" }, quote: "\"사랑하는 사람과 함께하는 모든 순간이 영화가 되는 기분\"", story: "따뜻하고 몽환적인 신스 사운드가 매력적인 트랙." },
+          { side: "A", no: 4, title: "우리 사랑하지 말아요 (LET'S NOT FALL IN LOVE)", duration: "03:32", credits: { lyrics: "TEDDY, G-DRAGON", composed: "TEDDY, G-DRAGON", arranged: "TEDDY" }, quote: "\"끝이 두려워 시작조차 망설이는 연인의 애틋한 고백\"", story: "아련하고 세련된 멜로디로 큰 사랑을 받은 대표곡." },
+          { side: "A", no: 5, title: "LOSER", duration: "03:39", credits: { lyrics: "TEDDY, T.O.P, G-DRAGON", composed: "TEDDY, 태양", arranged: "TEDDY" }, quote: "\"화려한 스포트라이트 뒤에서 스스로를 외톨이라 고백하는 솔직함\"", story: "담백한 멜로디와 자전적인 가사로 깊은 공감을 이끌어낸 Side A 클로징." },
+          { side: "B", no: 6, title: "BAE BAE", duration: "02:49", credits: { lyrics: "G-DRAGON, TEDDY, T.O.P", composed: "TEDDY, G-DRAGON, T.O.P", arranged: "TEDDY" }, quote: "\"지금 이 가장 아름다운 모습 그대로 영원히 머물러 주길 바라는 찬가\"", story: "파격적인 전개와 독창적인 아웃트로가 인상적인 Side B 오프닝." },
+          { side: "B", no: 7, title: "뱅뱅뱅 (BANG BANG BANG)", duration: "03:40", credits: { lyrics: "TEDDY, G-DRAGON, T.O.P", composed: "TEDDY, G-DRAGON", arranged: "TEDDY" }, quote: "\"전 세계 페스티벌을 열광시킨 압도적 에너지의 클럽 앤섬\"", story: "강렬한 트랩 비트와 폭발적인 드롭이 돋보이는 메가 히트곡." },
+          { side: "B", no: 8, title: "맨정신 (SOBER)", duration: "03:57", credits: { lyrics: "TEDDY, G-DRAGON, T.O.P", composed: "TEDDY, CHOICE37, G-DRAGON", arranged: "TEDDY, CHOICE37" }, quote: "\"맨정신으로는 버티기 힘든 세상 속 청춘의 질주\"", story: "시원한 록 드럼과 기타 리프가 가슴을 뚫어주는 트랙." },
+          { side: "B", no: 9, title: "IF YOU", duration: "04:24", credits: { lyrics: "G-DRAGON", composed: "G-DRAGON, P.K, Dee.P", arranged: "P.K, Dee.P" }, quote: "\"만약 당신도 나와 같은 마음이라면 우리 조금 더 쉬울 텐데\"", story: "어쿠스틱 기타 반주 위에 다섯 멤버의 섬세한 보컬만 남긴 명 발라드." },
+          { side: "B", no: 10, title: "쩔어 (GD&T.O.P)", duration: "03:14", credits: { lyrics: "TEDDY, G-DRAGON, T.O.P", composed: "TEDDY, G-DRAGON, T.O.P", arranged: "TEDDY" }, quote: "\"두 아이콘이 만나 만들어내는 대체 불가능한 카리스마\"", story: "미니멀한 비트 위에서 압도적인 랩 시너지를 보여주는 유닛 트랙." },
+          { side: "B", no: 11, title: "WE LIKE 2 PARTY", duration: "03:16", credits: { lyrics: "TEDDY, KUSH, G-DRAGON, T.O.P", composed: "TEDDY, KUSH, 서원진, G-DRAGON", arranged: "TEDDY, KUSH" }, quote: "\"오랜 친구들과 함께 밤새도록 웃고 떠드는 청춘의 한 장면\"", story: "경쾌한 어쿠스틱 록 사운드로 《MADE》의 대미를 장식하는 엔딩곡." }
+        ],
+        reviews: [
+          { user: "made_2016", rating: 5.0, tags: ["#시대를초월한명반", "#트랙서사완벽"], comment: "전곡이 타이틀곡이라는 말이 과장이 아닌 유일한 K-POP 앨범. 'LAST DANCE'와 'IF YOU'는 언제 들어도 명곡입니다.", date: "1일 전" }
+        ]
+      }
+    ];
+
+    /* =========================================================================
+       2. STATE MANAGEMENT
+    ========================================================================= */
+    let currentGenreFilter = 'ALL';
+    let currentArtistFilter = 'ALL';
+    let currentSearchQuery = '';
+    let currentSortOrder = 'CURATED';
+    let filteredAlbums = [...ALBUMS_DATA];
+    let activeCarouselIndex = 0;
+
+    // Studio State
+    let selectedAlbum = ALBUMS_DATA[0];
+    let currentSide = 'A';
+    let currentTrackIndex = 0;
+    let isPlaying = true;
+    let selectedRatingValue = 5.0;
+    let selectedMoodTags = new Set();
+
+    // Web Audio API State
+    let audioCtx = null;
+    let isAmbientAudioOn = false;
+    let crackleNode = null;
+    let droneOscillators = [];
+    let masterGain = null;
+
+    /* =========================================================================
+       3. INITIALIZE ARTIST FILTER CHIPS & COVER GENERATOR
+    ========================================================================= */
+    function initArtistChips() {
+      const container = document.getElementById('artistFilterGroup');
+      const uniqueArtists = ['ALL', ...new Set(ALBUMS_DATA.map(a => a.artist_key))];
+
+      container.innerHTML = uniqueArtists.map(artist => {
+        const label = artist === 'ALL' ? '전체 아티스트' : artist;
+        const isActive = currentArtistFilter === artist;
+        return `
+          <button
+            data-artist="${artist}"
+            onclick="handleArtistFilter('${artist}')"
+            class="artist-btn px-2.5 py-1 rounded-lg text-[11px] font-medium whitespace-nowrap transition-all ${
+              isActive
+                ? 'bg-amberSoft text-amberAccent border border-amberAccent/40 font-semibold'
+                : 'bg-transparent text-textSecondary hover:text-textPrimary hover:bg-white/[0.04]'
+            }"
+          >
+            ${label}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function generateCoverHTML(album, isMini = false) {
+      const { cover_style, title, artist_en, release_year } = album;
+      const titleSize = isMini ? 'text-[10px]' : 'text-sm sm:text-base';
+      const subSize = isMini ? 'text-[7px]' : 'text-[10px]';
+
+      let motifHTML = '';
+      if (cover_style.motif === 'circle-minimal') {
+        motifHTML = `
+          <div class="absolute inset-0 flex items-center justify-center opacity-35 pointer-events-none">
+            <div class="w-3/4 h-3/4 rounded-full border border-white/40"></div>
+            <div class="w-1/2 h-1/2 rounded-full border border-white/25 absolute"></div>
+          </div>`;
+      } else if (cover_style.motif === 'editorial-frame') {
+        motifHTML = `
+          <div class="absolute inset-2.5 border border-white/25 pointer-events-none"></div>`;
+      } else if (cover_style.motif === 'vintage-arch') {
+        motifHTML = `
+          <div class="absolute inset-x-4 bottom-0 h-3/4 rounded-t-full border-t border-x border-white/30 pointer-events-none"></div>`;
+      } else if (cover_style.motif === 'geometric-grid') {
+        motifHTML = `
+          <div class="absolute inset-0 opacity-15 pointer-events-none" style="background-image: linear-gradient(to right, #FFFFFF 1px, transparent 1px), linear-gradient(to bottom, #FFFFFF 1px, transparent 1px); background-size: 16px 16px;"></div>`;
+      } else {
+        motifHTML = `
+          <div class="absolute inset-x-3 top-1/2 space-y-1.5 opacity-20 pointer-events-none">
+            <div class="h-[1px] bg-white w-full"></div>
+            <div class="h-[1px] bg-white w-4/5"></div>
+          </div>`;
+      }
+
+      return `
+        <div class="w-full h-full relative flex flex-col justify-between p-3 sm:p-3.5 select-none" style="background: ${cover_style.bg};">
+          ${motifHTML}
+          <div class="relative z-10 flex items-center justify-between">
+            <span class="${subSize} font-mono tracking-widest uppercase font-semibold" style="color: ${cover_style.accent};">${release_year}</span>
+            <span class="${subSize} font-mono tracking-widest opacity-50">LP</span>
+          </div>
+          <div class="relative z-10 my-auto">
+            <p class="${subSize} uppercase tracking-[0.18em] opacity-75 mb-0.5 truncate">${artist_en}</p>
+            <h3 class="${titleSize} font-bold text-white leading-tight tracking-tight line-clamp-2">${title}</h3>
+          </div>
+          <div class="relative z-10 border-t border-white/15 pt-1 flex items-center justify-between">
+            <span class="${subSize} font-mono tracking-wider opacity-60 truncate">${cover_style.edition}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    /* =========================================================================
+       4. MULTI-FACETED FILTERING, SEARCH & SORTING
+    ========================================================================= */
+    function applyFiltersAndSort() {
+      const q = currentSearchQuery.trim().toLowerCase();
+
+      let result = ALBUMS_DATA.filter(album => {
+        const matchGenre = currentGenreFilter === 'ALL' || album.genre_group === currentGenreFilter;
+        const matchArtist = currentArtistFilter === 'ALL' || album.artist_key === currentArtistFilter;
+        const matchQuery = !q ||
+          album.title.toLowerCase().includes(q) ||
+          album.artist.toLowerCase().includes(q) ||
+          album.artist_en.toLowerCase().includes(q) ||
+          album.genre.some(g => g.toLowerCase().includes(q)) ||
+          album.tracks.some(t => t.title.toLowerCase().includes(q));
+
+        return matchGenre && matchArtist && matchQuery;
+      });
+
+      if (currentSortOrder === 'NEWEST') {
+        result.sort((a, b) => b.release_year - a.release_year);
+      } else if (currentSortOrder === 'OLDEST') {
+        result.sort((a, b) => a.release_year - b.release_year);
+      } else if (currentSortOrder === 'RATING') {
+        result.sort((a, b) => b.rating - a.rating);
+      } else if (currentSortOrder === 'TITLE') {
+        result.sort((a, b) => a.title.localeCompare(b.title, 'ko'));
+      }
+
+      filteredAlbums = result;
+      activeCarouselIndex = 0;
+
+      document.getElementById('filteredCountBadge').textContent = `총 ${filteredAlbums.length}장의 LP`;
+
+      const carouselEl = document.getElementById('carouselContainer');
+      const bottomBar = document.getElementById('lobbyBottomBar');
+      const emptyState = document.getElementById('emptyFilterState');
+
+      if (filteredAlbums.length === 0) {
+        carouselEl.classList.add('hidden');
+        bottomBar.classList.add('hidden');
+        emptyState.classList.remove('hidden');
+        emptyState.classList.add('flex');
+      } else {
+        carouselEl.classList.remove('hidden');
+        bottomBar.classList.remove('hidden');
+        emptyState.classList.add('hidden');
+        emptyState.classList.remove('flex');
+        renderCarousel();
+      }
+    }
+
+    document.querySelectorAll('.genre-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.genre-btn').forEach(b => {
+          b.className = 'genre-btn px-3 py-1 rounded-full text-xs font-medium bg-bgElevated text-textSecondary hover:text-textPrimary border border-white/[0.06] transition-all';
+        });
+        btn.className = 'genre-btn px-3 py-1 rounded-full text-xs font-semibold bg-amberAccent text-bgBase transition-all';
+        currentGenreFilter = btn.dataset.genre;
+        applyFiltersAndSort();
+      });
+    });
+
+    function handleArtistFilter(artist) {
+      currentArtistFilter = artist;
+      initArtistChips();
+      applyFiltersAndSort();
+    }
+
+    function handleSearch(val) {
+      currentSearchQuery = val;
+      const clearBtn = document.getElementById('clearSearchBtn');
+      if (val.trim().length > 0) clearBtn.classList.remove('hidden');
+      else clearBtn.classList.add('hidden');
+      applyFiltersAndSort();
+    }
+
+    function clearSearch() {
+      document.getElementById('searchInput').value = '';
+      handleSearch('');
+    }
+
+    function handleSort(order) {
+      currentSortOrder = order;
+      applyFiltersAndSort();
+    }
+
+    function resetAllFilters() {
+      currentGenreFilter = 'ALL';
+      currentArtistFilter = 'ALL';
+      currentSearchQuery = '';
+      currentSortOrder = 'CURATED';
+      document.getElementById('searchInput').value = '';
+      document.getElementById('clearSearchBtn').classList.add('hidden');
+      document.getElementById('sortSelect').value = 'CURATED';
+
+      document.querySelectorAll('.genre-btn').forEach(b => {
+        b.className = b.dataset.genre === 'ALL'
+          ? 'genre-btn px-3 py-1 rounded-full text-xs font-semibold bg-amberAccent text-bgBase transition-all'
+          : 'genre-btn px-3 py-1 rounded-full text-xs font-medium bg-bgElevated text-textSecondary hover:text-textPrimary border border-white/[0.06] transition-all';
+      });
+      initArtistChips();
+      applyFiltersAndSort();
+    }
+
+    /* =========================================================================
+       5. 3D CIRCULAR LP CAROUSEL RENDERER & INTERACTIONS
+    ========================================================================= */
+    function renderCarousel() {
+      const container = document.getElementById('carouselContainer');
+      const dotsContainer = document.getElementById('carouselDots');
+      container.innerHTML = '';
+      dotsContainer.innerHTML = '';
+
+      const total = filteredAlbums.length;
+      if (total === 0) return;
+
+      filteredAlbums.forEach((album, idx) => {
+        let offset = idx - activeCarouselIndex;
+        if (total > 2) {
+          if (offset > Math.floor(total / 2)) offset -= total;
+          if (offset < -Math.floor(total / 2)) offset += total;
+        }
+
+        const absOffset = Math.abs(offset);
+        const isCenter = offset === 0;
+
+        const spacing = window.innerWidth < 640 ? 150 : 230;
+        const translateX = offset * spacing;
+        const translateZ = isCenter ? 65 : -absOffset * 120;
+        const rotateY = offset * -20;
+        const scale = isCenter ? 1 : Math.max(0.68, 1 - absOffset * 0.15);
+        const opacity = absOffset > 2 ? 0 : Math.max(0.35, 1 - absOffset * 0.28);
+        const zIndex = 30 - absOffset * 5;
+
+        const itemEl = document.createElement('div');
+        itemEl.className = `lp-crate-item ${isCenter ? 'is-center' : ''}`;
+        itemEl.style.transform = `translateX(${translateX}px) translateZ(${translateZ}px) rotateY(${rotateY}deg) scale(${scale})`;
+        itemEl.style.opacity = opacity;
+        itemEl.style.zIndex = zIndex;
+        itemEl.style.filter = isCenter ? 'none' : 'brightness(0.65)';
+
+        itemEl.innerHTML = `
+          <div class="relative w-[200px] h-[200px] sm:w-[245px] sm:h-[245px] flex items-center">
+            <!-- Vinyl Disc Peeking Out -->
+            <div class="lp-vinyl-peek absolute right-0 w-[90%] h-[90%] vinyl-disc flex items-center justify-center" style="background: ${album.vinyl_color_css};">
+              <div class="vinyl-grooves"></div>
+              <div class="vinyl-sheen"></div>
+              <div class="w-[34%] h-[34%] rounded-full flex items-center justify-center border-2 border-black/30 relative z-10" style="background: ${album.label_bg};">
+                <div class="w-2.5 h-2.5 rounded-full bg-bgBase"></div>
+              </div>
+            </div>
+
+            <!-- Square Album Sleeve -->
+            <div class="lp-sleeve relative z-10 w-[85%] h-[85%] rounded-xl overflow-hidden border border-white/15">
+              ${generateCoverHTML(album, false)}
+              ${isCenter ? `
+                <div class="absolute inset-0 bg-black/0 hover:bg-black/25 transition-colors flex items-end justify-center pb-3 opacity-0 hover:opacity-100">
+                  <span class="px-3 py-1 rounded-full bg-bgBase/90 border border-amberAccent/60 text-amberAccent text-[11px] font-semibold shadow-lg">
+                    클릭하여 턴테이블 재생
+                  </span>
+                </div>
+              ` : ''}
+            </div>
+          </div>
+        `;
+
+        itemEl.addEventListener('click', () => {
+          if (isCenter) {
+            openAlbumStudio(album);
+          } else {
+            activeCarouselIndex = idx;
+            renderCarousel();
+          }
+        });
+
+        container.appendChild(itemEl);
+
+        const dot = document.createElement('button');
+        dot.className = `h-1.5 rounded-full transition-all shrink-0 ${isCenter ? 'w-5 bg-amberAccent' : 'w-1.5 bg-white/25 hover:bg-white/50'}`;
+        dot.setAttribute('aria-label', `${album.title} 선택`);
+        dot.onclick = () => {
+          activeCarouselIndex = idx;
+          renderCarousel();
+        };
+        dotsContainer.appendChild(dot);
+      });
+
+      updateLobbyMetadata(filteredAlbums[activeCarouselIndex]);
+    }
+
+    function updateLobbyMetadata(album) {
+      if (!album) return;
+      document.getElementById('lobbyYearBadge').textContent = album.release_year;
+      document.getElementById('lobbyGenreText').textContent = album.genre.join(' · ');
+      document.getElementById('lobbyRatingBadge').textContent = `★ ${album.rating.toFixed(1)}`;
+      document.getElementById('lobbyTitle').textContent = album.title;
+      document.getElementById('lobbyArtist').textContent = `${album.artist} (${album.artist_en}) · 총 ${album.tracks.length}트랙`;
+    }
+
+    function prevAlbum() {
+      const total = filteredAlbums.length;
+      if (total === 0) return;
+      activeCarouselIndex = (activeCarouselIndex - 1 + total) % total;
+      renderCarousel();
+    }
+
+    function nextAlbum() {
+      const total = filteredAlbums.length;
+      if (total === 0) return;
+      activeCarouselIndex = (activeCarouselIndex + 1) % total;
+      renderCarousel();
+    }
+
+    function openSelectedAlbum() {
+      if (filteredAlbums[activeCarouselIndex]) {
+        openAlbumStudio(filteredAlbums[activeCarouselIndex]);
+      }
+    }
+
+    // Wheel, Swipe & Keyboard navigation
+    let wheelThrottle = false;
+    const carouselEl = document.getElementById('carouselContainer');
+    carouselEl.addEventListener('wheel', (e) => {
+      if (document.getElementById('lobbyView').classList.contains('view-hidden')) return;
+      e.preventDefault();
+      if (wheelThrottle) return;
+      wheelThrottle = true;
+      if (e.deltaY > 0 || e.deltaX > 0) nextAlbum();
+      else prevAlbum();
+      setTimeout(() => { wheelThrottle = false; }, 280);
+    }, { passive: false });
+
+    let touchStartX = 0;
+    carouselEl.addEventListener('touchstart', (e) => {
+      touchStartX = e.changedTouches[0].screenX;
+    }, { passive: true });
+
+    carouselEl.addEventListener('touchend', (e) => {
+      const diff = e.changedTouches[0].screenX - touchStartX;
+      if (Math.abs(diff) > 38) {
+        if (diff < 0) nextAlbum();
+        else prevAlbum();
+      }
+    }, { passive: true });
+
+    window.addEventListener('keydown', (e) => {
+      if (document.activeElement.tagName === 'INPUT') return;
+      if (!document.getElementById('lobbyView').classList.contains('view-hidden')) {
+        if (e.key === 'ArrowRight') nextAlbum();
+        if (e.key === 'ArrowLeft') prevAlbum();
+        if (e.key === 'Enter') openSelectedAlbum();
+      }
+    });
+
+    /* =========================================================================
+       6. ALBUM STUDIO VIEW (TURNTABLE + LINER NOTES + REVIEWS)
+    ========================================================================= */
+    function openAlbumStudio(album) {
+      selectedAlbum = album;
+      currentSide = 'A';
+      currentTrackIndex = 0;
+      isPlaying = true;
+
+      document.getElementById('lobbyView').classList.replace('view-visible', 'view-hidden');
+      document.getElementById('studioView').classList.replace('view-hidden', 'view-visible');
+      document.getElementById('lobbySearchWrap').classList.add('hidden');
+      document.getElementById('lobbySortWrap').classList.add('hidden');
+      document.getElementById('backToCrateBtn').classList.remove('hidden');
+      document.getElementById('backToCrateBtn').classList.add('flex');
+
+      // Turntable Vinyl & Label
+      document.getElementById('studioVinyl').style.background = album.vinyl_color_css;
+      document.getElementById('vinylColorName').textContent = album.vinyl_color_name;
+
+      const labelEl = document.getElementById('studioVinylLabel');
+      labelEl.style.background = album.label_bg;
+      labelEl.style.color = album.label_text;
+      document.getElementById('labelAlbumTitle').textContent = album.title;
+      document.getElementById('labelArtistName').textContent = album.artist_en;
+
+      // Header Info
+      document.getElementById('studioCoverArt').innerHTML = generateCoverHTML(album, true);
+      document.getElementById('studioYear').textContent = album.release_year;
+      document.getElementById('studioGenres').textContent = album.genre.join(' · ');
+      document.getElementById('studioAvgRating').textContent = album.rating.toFixed(1);
+      document.getElementById('studioTitle').textContent = album.title;
+      document.getElementById('studioArtist').textContent = `${album.artist} (${album.artist_en})`;
+      document.getElementById('studioMainCredits').textContent = album.main_credits;
+
+      // Interpretation Tab Content
+      document.getElementById('interpretationHeadline').textContent = album.interpretation.headline;
+      document.getElementById('interpretationBody').textContent = album.interpretation.body;
+      document.getElementById('soundPointText').textContent = album.interpretation.sound_point;
+      document.getElementById('vinylPointText').textContent = album.interpretation.vinyl_point;
+
+      if (isAmbientAudioOn) restartAmbientChords();
+
+      switchDetailTab('tracks');
+      renderStudioTracklist();
+      selectTrack(0);
+      updateTurntableState();
+      renderReviews();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function goHome() {
+      document.getElementById('studioView').classList.replace('view-visible', 'view-hidden');
+      document.getElementById('lobbyView').classList.replace('view-hidden', 'view-visible');
+      document.getElementById('lobbySearchWrap').classList.remove('hidden');
+      document.getElementById('lobbySortWrap').classList.remove('hidden');
+      document.getElementById('backToCrateBtn').classList.add('hidden');
+      document.getElementById('backToCrateBtn').classList.remove('flex');
+      renderCarousel();
+    }
+
+    function switchSide(side) {
+      currentSide = side;
+      updateSideButtons(side);
+      const firstIdxOnSide = selectedAlbum.tracks.findIndex(t => t.side === side);
+      if (firstIdxOnSide !== -1) selectTrack(firstIdxOnSide);
+      showToast(`바이닐을 뒤집어 SIDE ${side}를 재생합니다.`);
+    }
+
+    function updateSideButtons(side) {
+      const sideABtn = document.getElementById('sideABtn');
+      const sideBBtn = document.getElementById('sideBBtn');
+      document.getElementById('labelSideText').textContent = `SIDE ${side}`;
+
+      if (side === 'A') {
+        sideABtn.className = 'px-3 py-1 rounded-full text-xs font-semibold transition-all bg-amberAccent text-bgBase';
+        sideBBtn.className = 'px-3 py-1 rounded-full text-xs font-semibold transition-all text-textSecondary hover:text-textPrimary';
+      } else {
+        sideBBtn.className = 'px-3 py-1 rounded-full text-xs font-semibold transition-all bg-amberAccent text-bgBase';
+        sideABtn.className = 'px-3 py-1 rounded-full text-xs font-semibold transition-all text-textSecondary hover:text-textPrimary';
+      }
+    }
+
+    function renderStudioTracklist() {
+      const listEl = document.getElementById('studioTracklist');
+      listEl.innerHTML = '';
+
+      ['A', 'B'].forEach(side => {
+        const sideTracks = selectedAlbum.tracks
+          .map((t, globalIdx) => ({ ...t, globalIdx }))
+          .filter(t => t.side === side);
+
+        if (sideTracks.length === 0) return;
+
+        const section = document.createElement('div');
+        section.innerHTML = `
+          <div class="text-[11px] font-mono uppercase tracking-widest text-amberAccent/90 px-2 mb-1.5 flex items-center justify-between">
+            <span>SIDE ${side}</span>
+            <span class="text-textSecondary/50">${sideTracks.length} TRACKS</span>
+          </div>
+        `;
+
+        const wrap = document.createElement('div');
+        wrap.className = 'flex flex-col gap-1.5';
+
+        sideTracks.forEach(track => {
+          const isSelected = track.globalIdx === currentTrackIndex;
+          const btn = document.createElement('button');
+          btn.className = `w-full text-left px-3 py-2 rounded-xl border transition-all flex items-center justify-between gap-2 ${
+            isSelected
+              ? 'bg-bgElevated border-amberAccent/55 text-textPrimary shadow-md'
+              : 'bg-bgBase/55 border-white/[0.05] text-textSecondary hover:bg-bgElevated/60 hover:text-textPrimary'
+          }`;
+          btn.onclick = () => selectTrack(track.globalIdx);
+
+          const numStr = String(track.no).padStart(2, '0');
+          btn.innerHTML = `
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="text-[11px] font-mono ${isSelected ? 'text-amberAccent font-bold' : 'text-textSecondary/60'}">${numStr}</span>
+              <span class="text-xs font-medium truncate">${track.title}</span>
+            </div>
+            <span class="text-[10px] font-mono opacity-60 shrink-0">${track.duration}</span>
+          `;
+          wrap.appendChild(btn);
+        });
+
+        section.appendChild(wrap);
+        listEl.appendChild(section);
+      });
+    }
+
+    function selectTrack(idx) {
+      currentTrackIndex = idx;
+      const track = selectedAlbum.tracks[idx];
+      if (!track) return;
+
+      if (currentSide !== track.side) {
+        currentSide = track.side;
+        updateSideButtons(currentSide);
+      }
+
+      const numStr = String(track.no).padStart(2, '0');
+      document.getElementById('nowPlayingTrackMeta').textContent = `SIDE ${track.side} · TRACK ${numStr}`;
+      document.getElementById('nowPlayingTrackTitle').textContent = track.title;
+      document.getElementById('nowPlayingTrackCredits').textContent = `작사: ${track.credits.lyrics} · 작곡: ${track.credits.composed}`;
+
+      document.getElementById('lyricTrackSideBadge').textContent = `SIDE ${track.side} · TRACK ${numStr}`;
+      document.getElementById('lyricTrackTitle').textContent = track.title;
+      document.getElementById('lyricTrackDuration').textContent = track.duration;
+      document.getElementById('killingPartLyric').textContent = track.quote;
+      document.getElementById('trackNarrativeText').textContent = track.story;
+      document.getElementById('creditLyrics').textContent = track.credits.lyrics;
+      document.getElementById('creditComposed').textContent = track.credits.composed;
+      document.getElementById('creditArranged').textContent = track.credits.arranged;
+
+      isPlaying = true;
+      updateTurntableState();
+      renderStudioTracklist();
+    }
+
+    function togglePlayPause() {
+      isPlaying = !isPlaying;
+      updateTurntableState();
+    }
+
+    function prevTrack() {
+      const total = selectedAlbum.tracks.length;
+      selectTrack((currentTrackIndex - 1 + total) % total);
+    }
+
+    function nextTrack() {
+      const total = selectedAlbum.tracks.length;
+      selectTrack((currentTrackIndex + 1) % total);
+    }
+
+    function updateTurntableState() {
+      const vinyl = document.getElementById('studioVinyl');
+      const tonearm = document.getElementById('tonearmAssembly');
+      const pauseIcon = document.getElementById('pauseIcon');
+      const playIcon = document.getElementById('playIcon');
+      const statusText = document.getElementById('turntableStatusText');
+      const statusDot = document.getElementById('turntableStatusDot');
+
+      if (isPlaying) {
+        vinyl.classList.remove('paused-spin');
+        vinyl.classList.add('spinning');
+        const progressRatio = currentTrackIndex / Math.max(1, selectedAlbum.tracks.length - 1);
+        const grooveAngle = 21 + progressRatio * 13;
+        tonearm.style.transform = `rotate(${grooveAngle}deg)`;
+        pauseIcon.classList.remove('hidden');
+        playIcon.classList.add('hidden');
+        statusText.textContent = '33 ⅓ RPM · SPINNING';
+        statusDot.classList.add('animate-pulse', 'bg-amberAccent');
+        statusDot.classList.remove('bg-zinc-500');
+      } else {
+        vinyl.classList.remove('spinning');
+        vinyl.classList.add('paused-spin');
+        tonearm.style.transform = 'rotate(0deg)';
+        pauseIcon.classList.add('hidden');
+        playIcon.classList.remove('hidden');
+        statusText.textContent = 'PAUSED · TONEARM RESTING';
+        statusDot.classList.remove('animate-pulse', 'bg-amberAccent');
+        statusDot.classList.add('bg-zinc-500');
+      }
+    }
+
+    /* =========================================================================
+       7. DETAIL TABS, STAR RATING & COMMENTS FEED
+    ========================================================================= */
+    function switchDetailTab(tab) {
+      const tabs = {
+        tracks: { btn: document.getElementById('tabTracksBtn'), panel: document.getElementById('tracksTabContent'), display: 'grid' },
+        story: { btn: document.getElementById('tabStoryBtn'), panel: document.getElementById('storyTabContent'), display: 'flex' },
+        reviews: { btn: document.getElementById('tabReviewsBtn'), panel: document.getElementById('reviewsTabContent'), display: 'flex' }
+      };
+
+      Object.keys(tabs).forEach(key => {
+        const item = tabs[key];
+        if (key === tab) {
+          item.btn.className = 'detail-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all bg-bgElevated text-amberAccent border border-amberAccent/30 flex items-center gap-1.5 whitespace-nowrap';
+          item.panel.classList.remove('hidden');
+          item.panel.classList.add(item.display);
+        } else {
+          item.btn.className = 'detail-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all text-textSecondary hover:text-textPrimary flex items-center gap-1.5 whitespace-nowrap';
+          item.panel.classList.add('hidden');
+          item.panel.classList.remove('grid', 'flex');
+        }
+      });
+    }
+
+    function setRatingInput(val) {
+      selectedRatingValue = val;
+      document.getElementById('selectedRatingText').textContent = val.toFixed(1);
+      document.querySelectorAll('.star-btn').forEach((btn, idx) => {
+        btn.classList.toggle('text-amberAccent', idx < val);
+        btn.classList.toggle('text-zinc-600', idx >= val);
+      });
+    }
+
+    function toggleTagSelection(btn, tag) {
+      if (selectedMoodTags.has(tag)) {
+        selectedMoodTags.delete(tag);
+        btn.className = 'mood-tag-btn px-2 py-0.5 rounded-full text-[10px] bg-bgSurface text-textSecondary border border-white/10';
+      } else {
+        selectedMoodTags.add(tag);
+        btn.className = 'mood-tag-btn px-2 py-0.5 rounded-full text-[10px] bg-amberAccent text-bgBase border border-amberAccent font-semibold';
+      }
+    }
+
+    function renderReviews() {
+      const listEl = document.getElementById('reviewsList');
+      const badgeEl = document.getElementById('reviewCountBadge');
+      badgeEl.textContent = selectedAlbum.reviews.length;
+
+      // Recalculate average rating dynamically
+      const sum = selectedAlbum.reviews.reduce((acc, r) => acc + (r.rating || 5.0), 0);
+      const avg = selectedAlbum.reviews.length > 0 ? (sum / selectedAlbum.reviews.length) : selectedAlbum.rating;
+      selectedAlbum.rating = Number(avg.toFixed(1));
+      document.getElementById('studioAvgRating').textContent = selectedAlbum.rating.toFixed(1);
+
+      listEl.innerHTML = selectedAlbum.reviews.map(rev => {
+        const tagsHTML = (rev.tags || []).map(t =>
+          `<span class="text-[10px] px-2 py-0.5 rounded-full bg-amberSoft text-amberAccent font-medium">${t}</span>`
+        ).join('');
+        const ratingStr = (rev.rating || 5.0).toFixed(1);
+
+        return `
+          <div class="bg-bgBase/65 border border-white/[0.06] rounded-2xl p-3.5">
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-xs font-bold text-textPrimary">@${rev.user}</span>
+                <span class="text-[11px] font-mono text-amberAccent">★ ${ratingStr}</span>
+                <div class="flex gap-1 flex-wrap">${tagsHTML}</div>
+              </div>
+              <span class="text-[10px] text-textSecondary/60 shrink-0">${rev.date || '방금 전'}</span>
+            </div>
+            <p class="text-xs text-textSecondary leading-relaxed">${rev.comment}</p>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function submitReview(e) {
+      e.preventDefault();
+      const nameInput = document.getElementById('reviewerNameInput');
+      const commentInput = document.getElementById('reviewCommentInput');
+
+      const user = nameInput.value.trim() || 'vinyl_digger';
+      const comment = commentInput.value.trim();
+      if (!comment) return;
+
+      const tags = selectedMoodTags.size > 0 ? Array.from(selectedMoodTags) : ['#디깅리뷰'];
+
+      selectedAlbum.reviews.unshift({
+        user,
+        rating: selectedRatingValue,
+        tags,
+        comment,
+        date: '방금 전'
+      });
+
+      commentInput.value = '';
+      selectedMoodTags.clear();
+      setRatingInput(5);
+      document.querySelectorAll('.mood-tag-btn').forEach(btn => {
+        btn.className = 'mood-tag-btn px-2 py-0.5 rounded-full text-[10px] bg-bgSurface text-textSecondary border border-white/10';
+      });
+
+      renderReviews();
+      showToast('평점과 감상평이 등록되었습니다.');
+    }
+
+    /* =========================================================================
+       8. WEB AUDIO API: WARM VINYL CRACKLE + AMBIENT CHORD SYNTH
+    ========================================================================= */
+    function toggleAmbientAudio() {
+      const btnLabel = document.getElementById('audioBtnLabel');
+      const iconEl = document.getElementById('audioIcon');
+      const btn = document.getElementById('audioSoundBtn');
+
+      if (!isAmbientAudioOn) {
+        startAmbientAudio();
+        isAmbientAudioOn = true;
+        iconEl.textContent = '🔊';
+        btnLabel.textContent = '사운드 켜짐';
+        btn.classList.add('border-amberAccent/50', 'text-amberAccent');
+        showToast('아날로그 바이닐 노이즈와 앰비언트 코드가 재생됩니다.');
+      } else {
+        stopAmbientAudio();
+        isAmbientAudioOn = false;
+        iconEl.textContent = '🔇';
+        btnLabel.textContent = '바이닐 사운드';
+        btn.classList.remove('border-amberAccent/50', 'text-amberAccent');
+      }
+    }
+
+    function startAmbientAudio() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContext();
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+
+      masterGain = audioCtx.createGain();
+      masterGain.gain.setValueAtTime(0.16, audioCtx.currentTime);
+      masterGain.connect(audioCtx.destination);
+
+      const bufferSize = audioCtx.sampleRate * 3;
+      const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+      const output = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        const r = Math.random();
+        output[i] = r > 0.9985 ? (Math.random() * 0.42 - 0.21) : (Math.random() * 0.014 - 0.007);
+      }
+
+      crackleNode = audioCtx.createBufferSource();
+      crackleNode.buffer = noiseBuffer;
+      crackleNode.loop = true;
+
+      const bandpass = audioCtx.createBiquadFilter();
+      bandpass.type = 'bandpass';
+      bandpass.frequency.value = 1750;
+
+      crackleNode.connect(bandpass);
+      bandpass.connect(masterGain);
+      crackleNode.start();
+
+      restartAmbientChords();
+    }
+
+    function restartAmbientChords() {
+      droneOscillators.forEach(osc => { try { osc.stop(); } catch (e) {} });
+      droneOscillators = [];
+      if (!audioCtx || !masterGain) return;
+
+      const freqs = selectedAlbum.chords || [261.63, 329.63, 392.00];
+      freqs.forEach(freq => {
+        const osc = audioCtx.createOscillator();
+        const oscGain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        oscGain.gain.setValueAtTime(0.032, audioCtx.currentTime);
+        osc.connect(oscGain);
+        oscGain.connect(masterGain);
+        osc.start();
+        droneOscillators.push(osc);
+      });
+    }
+
+    function stopAmbientAudio() {
+      if (crackleNode) {
+        try { crackleNode.stop(); } catch (e) {}
+        crackleNode = null;
+      }
+      droneOscillators.forEach(osc => { try { osc.stop(); } catch (e) {} });
+      droneOscillators = [];
+    }
+
+    /* =========================================================================
+       9. TOAST & INITIALIZATION
+    ========================================================================= */
+    let toastTimer = null;
+    function showToast(msg) {
+      const banner = document.getElementById('toastBanner');
+      document.getElementById('toastMessage').textContent = msg;
+      banner.classList.remove('translate-y-20', 'opacity-0');
+      banner.classList.add('translate-y-0', 'opacity-100');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        banner.classList.remove('translate-y-0', 'opacity-100');
+        banner.classList.add('translate-y-20', 'opacity-0');
+      }, 2600);
+    }
+
+    window.addEventListener('resize', () => {
+      if (!document.getElementById('lobbyView').classList.contains('view-hidden')) {
+        renderCarousel();
+      }
+    });
+
+    window.onload = () => {
+      initArtistChips();
+      applyFiltersAndSort();
+    };
+  </script>
+</body>
+</html>

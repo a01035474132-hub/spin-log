@@ -1,0 +1,210 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Pretendard", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-serif: "Cormorant Garamond", Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-bg-base: #0B0B0E;
+  --color-bg-surface: #131318;
+  --color-bg-elevated: #1B1B22;
+  --color-amber-accent: #E5A93C;
+  --color-amber-soft: rgba(229, 169, 60, 0.14);
+  --color-text-primary: #F4F4F6;
+  --color-text-secondary: #9CA3AF;
+}
+
+@layer base {
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html,
+  body {
+    background-color: #0B0B0E;
+    color: #F4F4F6;
+    font-family: var(--font-sans);
+    overflow-x: hidden;
+    margin: 0;
+  }
+
+  ::selection {
+    background-color: #E5A93C;
+    color: #0B0B0E;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+::-webkit-scrollbar-track {
+  background: #0B0B0E;
+}
+::-webkit-scrollbar-thumb {
+  background: #27272F;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #E5A93C;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle analog paper noise texture */
+.noise-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 45;
+  opacity: 0.025;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+}
+
+/* Realistic Vinyl Disc Grooves & Light Sheen */
+.vinyl-disc {
+  border-radius: 50%;
+  position: relative;
+  background-blend-mode: overlay, normal;
+  box-shadow:
+    0 22px 48px rgba(0, 0, 0, 0.82),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+.vinyl-grooves {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(
+      circle at center,
+      transparent 0%,
+      transparent 28%,
+      rgba(255, 255, 255, 0.04) 29%,
+      transparent 30%,
+      rgba(0, 0, 0, 0.45) 31%,
+      transparent 33%,
+      rgba(255, 255, 255, 0.05) 45%,
+      rgba(0, 0, 0, 0.4) 47%,
+      transparent 49%,
+      rgba(255, 255, 255, 0.04) 63%,
+      rgba(0, 0, 0, 0.45) 65%,
+      transparent 67%,
+      rgba(255, 255, 255, 0.05) 81%,
+      rgba(0, 0, 0, 0.45) 83%,
+      transparent 85%,
+      rgba(255, 255, 255, 0.06) 96%,
+      rgba(0, 0, 0, 0.6) 100%
+    ),
+    repeating-radial-gradient(
+      circle at center,
+      rgba(255, 255, 255, 0.035) 0px,
+      rgba(255, 255, 255, 0.035) 1px,
+      rgba(0, 0, 0, 0.22) 2px,
+      rgba(0, 0, 0, 0.22) 3px
+    );
+  pointer-events: none;
+}
+
+.vinyl-sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 35deg,
+    transparent 0deg,
+    rgba(255, 255, 255, 0.16) 22deg,
+    transparent 48deg,
+    transparent 180deg,
+    rgba(255, 255, 255, 0.14) 202deg,
+    transparent 230deg,
+    transparent 360deg
+  );
+  pointer-events: none;
+}
+
+@keyframes spinVinyl {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spinning {
+  animation: spinVinyl 2.8s linear infinite;
+}
+
+.paused-spin {
+  animation: spinVinyl 2.8s linear infinite;
+  animation-play-state: paused;
+}
+
+/* 3D Carousel Stage */
+.carousel-stage {
+  perspective: 1500px;
+  transform-style: preserve-3d;
+}
+
+.lp-crate-item {
+  position: absolute;
+  transition:
+    transform 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.45s ease,
+    filter 0.45s ease;
+  transform-style: preserve-3d;
+  cursor: pointer;
+  user-select: none;
+}
+
+.lp-vinyl-peek {
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  transform: translateX(24%) rotate(0deg);
+}
+
+.lp-crate-item.is-center:hover .lp-vinyl-peek {
+  transform: translateX(48%) rotate(26deg);
+}
+
+.lp-crate-item.is-center:hover .lp-sleeve {
+  transform: translateX(-8%) rotateY(-6deg);
+}
+
+.lp-sleeve {
+  transition:
+    transform 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.35s ease;
+  box-shadow:
+    0 24px 50px rgba(0, 0, 0, 0.85),
+    0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+.tonearm-assembly {
+  transform-origin: 78% 18%;
+  transition: transform 0.75s cubic-bezier(0.34, 1.3, 0.64, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinning,
+  .paused-spin {
+    animation: none;
+  }
+  .lp-crate-item,
+  .lp-vinyl-peek,
+  .lp-sleeve,
+  .tonearm-assembly {
+    transition: none;
+  }
+}

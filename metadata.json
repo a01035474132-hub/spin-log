@@ -1,0 +1,6 @@
+{
+  "name": "SPIN:LOG",
+  "description": "15장의 한국 명반을 3D LP 크레이트와 가상 턴테이블로 디깅하고, 인앱 실시간 가사·앨범 서사·평점 리뷰를 함께 감상하는 디지털 레코드 샵",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
