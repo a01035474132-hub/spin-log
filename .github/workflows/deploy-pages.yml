@@ -37,6 +37,7 @@ jobs:
       - name: Build static site for GitHub Pages
         env:
           VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}/
+          VITE_STATIC_HOST: "true"
         run: npm run build
 
       - name: Add SPA 404 fallback

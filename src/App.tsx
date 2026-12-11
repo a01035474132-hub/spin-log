@@ -4,7 +4,9 @@ import { Album, GenreGroup, Review, SortOrder } from './types/album';
 import { Header } from './components/Header';
 import { LobbyView } from './components/LobbyView';
 import { StudioView } from './components/StudioView';
+import { CreditsView } from './components/CreditsView';
 import { useVinylAudio } from './hooks/useVinylAudio';
+import { isStaticHost } from './utils/lyricsClient';
 
 const LOCAL_REVIEWS_KEY = 'spinlog_reviews_v1';
 
@@ -30,7 +32,7 @@ function writeLocalReviews(map: Record<string, Review[]>) {
 }
 
 export default function App() {
-  const [mode, setMode] = useState<'lobby' | 'studio'>('lobby');
+  const [mode, setMode] = useState<'lobby' | 'studio' | 'credits'>('lobby');
   const [genreFilter, setGenreFilter] = useState<GenreGroup>('ALL');
   const [artistFilter, setArtistFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -62,6 +64,7 @@ export default function App() {
 
   // Fetch persisted community reviews from Express server if running full-stack
   useEffect(() => {
+    if (isStaticHost()) return;
     let active = true;
     async function loadReviews() {
       try {
@@ -74,7 +77,7 @@ export default function App() {
           writeLocalReviews(data);
         }
       } catch {
-        // Static hosting (GitHub Pages) uses localStorage
+        // Static hosting fallback uses localStorage
       }
     }
     void loadReviews();
@@ -212,46 +215,49 @@ export default function App() {
       albumId: string,
       payload: { user: string; rating: number; tags: string[]; comment: string }
     ) => {
-      try {
-        const res = await fetch(`/api/reviews/${encodeURIComponent(albumId)}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-        const contentType = res.headers.get('content-type') || '';
-        if (!res.ok || !contentType.includes('application/json')) {
-          throw new Error('Static hosting fallback');
+      if (!isStaticHost()) {
+        try {
+          const res = await fetch(`/api/reviews/${encodeURIComponent(albumId)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const contentType = res.headers.get('content-type') || '';
+          if (res.ok && contentType.includes('application/json')) {
+            const saved = (await res.json()) as Review;
+            setServerReviewsMap((prev) => {
+              const next = {
+                ...prev,
+                [albumId]: [saved, ...(prev[albumId] ?? [])],
+              };
+              writeLocalReviews(next);
+              return next;
+            });
+            showToast('평점과 감상평이 아카이브에 등록되었습니다.');
+            return;
+          }
+        } catch {
+          // Fall through to localStorage persistence
         }
-        const saved = (await res.json()) as Review;
-        setServerReviewsMap((prev) => {
-          const next = {
-            ...prev,
-            [albumId]: [saved, ...(prev[albumId] ?? [])],
-          };
-          writeLocalReviews(next);
-          return next;
-        });
-        showToast('평점과 감상평이 아카이브에 등록되었습니다.');
-      } catch {
-        // Persist in localStorage on GitHub Pages static hosting
-        const localReview: Review = {
-          id: `local-${Date.now()}`,
-          user: payload.user,
-          rating: payload.rating,
-          tags: payload.tags,
-          comment: payload.comment,
-          date: '방금 전',
-        };
-        setServerReviewsMap((prev) => {
-          const next = {
-            ...prev,
-            [albumId]: [localReview, ...(prev[albumId] ?? [])],
-          };
-          writeLocalReviews(next);
-          return next;
-        });
-        showToast('평점과 감상평이 등록되었습니다.');
       }
+
+      const localReview: Review = {
+        id: `local-${Date.now()}`,
+        user: payload.user,
+        rating: payload.rating,
+        tags: payload.tags,
+        comment: payload.comment,
+        date: '방금 전',
+      };
+      setServerReviewsMap((prev) => {
+        const next = {
+          ...prev,
+          [albumId]: [localReview, ...(prev[albumId] ?? [])],
+        };
+        writeLocalReviews(next);
+        return next;
+      });
+      showToast('평점과 감상평이 등록되었습니다.');
     },
     [showToast]
   );
@@ -264,12 +270,19 @@ export default function App() {
         mode={mode}
         activeGenre={genreFilter}
         onSelectGenre={(genre) => setGenreFilter(genre)}
-        onGoHome={() => setMode('lobby')}
+        onGoHome={() => {
+          setMode('lobby');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        onOpenCredits={() => {
+          setMode('credits');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
         onRandomPick={handleRandomPick}
       />
 
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
-        {mode === 'lobby' ? (
+        {mode === 'lobby' && (
           <LobbyView
             allAlbums={albumsWithReviews}
             filteredAlbums={filteredAlbums}
@@ -284,7 +297,9 @@ export default function App() {
             onResetFilters={handleResetFilters}
             onOpenAlbum={handleOpenAlbum}
           />
-        ) : (
+        )}
+
+        {mode === 'studio' && (
           <StudioView
             album={selectedAlbum}
             reviews={selectedAlbum.reviews}
@@ -301,7 +316,35 @@ export default function App() {
             onSubmitReview={handleSubmitReview}
           />
         )}
+
+        {mode === 'credits' && (
+          <CreditsView
+            totalAlbums={albumsWithReviews.length}
+            onBackToCrate={() => {
+              setMode('lobby');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        )}
       </main>
+
+      <footer className="w-full border-t border-white/[0.06] bg-[#0B0B0E]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#9CA3AF]">
+          <span className="font-mono tracking-wide">
+            SPIN:LOG · Digital Vinyl Archive ({albumsWithReviews.length} LPs)
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setMode('credits');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            className="text-[#9CA3AF] hover:text-[#E5A93C] underline underline-offset-4 decoration-white/20 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            Credits · 내가 한 일 · AI가 한 일 · 출처 · AI 이미지 고지
+          </button>
+        </div>
+      </footer>
 
       {/* Subtle Toast Banner */}
       {toastMessage && (

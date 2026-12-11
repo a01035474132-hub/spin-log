@@ -180,7 +180,7 @@ export function TurntablePlayer({
       </div>
 
       {/* Playback & Ambient Vinyl Crackle Controls */}
-      <div className="w-full flex items-center justify-between gap-2 pt-4 border-t border-white/[0.08]">
+      <div className="w-full flex flex-wrap sm:flex-nowrap items-center justify-center sm:justify-between gap-3 pt-4 border-t border-white/[0.08]">
         <button
           type="button"
           onClick={onToggleAudio}
@@ -224,7 +224,7 @@ export function TurntablePlayer({
           </button>
         </div>
 
-        <span className="text-xs font-mono text-[#9CA3AF] truncate max-w-[120px] text-right">
+        <span className="text-xs font-mono text-[#9CA3AF] truncate max-w-[140px] sm:max-w-[115px] text-center sm:text-right">
           {album.vinyl_color_name}
         </span>
       </div>

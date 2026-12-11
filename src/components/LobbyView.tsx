@@ -117,7 +117,7 @@ export function LobbyView({
     }
   };
 
-  const spacing = viewportWidth < 640 ? 150 : 235;
+  const spacing = viewportWidth < 640 ? 135 : viewportWidth < 1024 ? 195 : 235;
 
   return (
     <section className="flex flex-col justify-between min-h-[calc(100vh-6.5rem)] gap-4">
@@ -154,7 +154,7 @@ export function LobbyView({
 
           {/* Search & Sort Controls */}
           <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 flex-1 lg:max-w-lg lg:justify-end">
-            <div className="relative flex-1 min-w-[200px]">
+            <div className="relative flex-1 min-w-0 w-full sm:w-auto sm:min-w-[200px]">
               <Search
                 className="w-4 h-4 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                 aria-hidden="true"
@@ -256,7 +256,7 @@ export function LobbyView({
             onWheel={handleWheel}
             onTouchStart={handleTouchStart}
             onTouchEnd={handleTouchEnd}
-            className="carousel-stage relative w-full h-[300px] sm:h-[365px] flex items-center justify-center overflow-visible"
+            className="carousel-stage relative w-full h-[290px] sm:h-[365px] flex items-center justify-center overflow-x-clip overflow-y-visible"
             aria-label="3D LP 음반 크레이트"
           >
             {filteredAlbums.map((album, idx) => {
@@ -336,7 +336,7 @@ export function LobbyView({
           {activeAlbum && (
             <div className="w-full max-w-3xl mx-auto flex flex-col items-center gap-3 pb-2">
               <div className="w-full bg-[#131318] border border-white/[0.08] rounded-2xl p-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
-                <div className="text-center sm:text-left min-w-0">
+                <div className="text-center sm:text-left min-w-0 w-full sm:flex-1">
                   {/* Clean Unboxed Metadata */}
                   <div className="flex items-center justify-center sm:justify-start gap-2 text-xs text-[#9CA3AF] mb-1">
                     <span className="font-mono tabular-nums text-[#E5A93C] font-semibold">
@@ -345,7 +345,7 @@ export function LobbyView({
                     <span aria-hidden="true">·</span>
                     <span className="truncate">{activeAlbum.genre.join(' / ')}</span>
                     <span aria-hidden="true">·</span>
-                    <span className="font-mono tabular-nums text-[#F4F4F6]">
+                    <span className="font-mono tabular-nums text-[#F4F4F6] shrink-0">
                       ★ {activeAlbum.rating.toFixed(1)}
                     </span>
                   </div>
@@ -363,7 +363,7 @@ export function LobbyView({
                 <button
                   type="button"
                   onClick={() => onOpenAlbum(activeAlbum)}
-                  className="px-5 py-2.5 rounded-lg bg-[#E5A93C] hover:bg-[#ebb754] text-[#0B0B0E] font-semibold text-sm transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4F4F6]"
+                  className="w-full sm:w-auto justify-center px-5 py-2.5 rounded-lg bg-[#E5A93C] hover:bg-[#ebb754] text-[#0B0B0E] font-semibold text-sm transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4F4F6]"
                 >
                   <span>앨범 꺼내보기</span>
                   <ArrowRight className="w-4 h-4" aria-hidden="true" />

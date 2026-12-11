@@ -64,26 +64,38 @@ async function fetchDirectFromLrcLib(
   };
 }
 
+export function isStaticHost(): boolean {
+  if (import.meta.env.VITE_STATIC_HOST === 'true') {
+    return true;
+  }
+  if (typeof window !== 'undefined' && window.location.hostname.endsWith('.github.io')) {
+    return true;
+  }
+  return false;
+}
+
 export async function fetchInAppLyrics(
   params: { artist: string; artistEn: string; title: string },
   signal?: AbortSignal
 ): Promise<LyricsResponse> {
-  const search = new URLSearchParams({
-    artist: params.artist,
-    artistEn: params.artistEn,
-    title: params.title,
-  });
+  if (!isStaticHost()) {
+    const search = new URLSearchParams({
+      artist: params.artist,
+      artistEn: params.artistEn,
+      title: params.title,
+    });
 
-  // Try Express backend proxy first when running full-stack
-  try {
-    const res = await fetch(`/api/lyrics?${search.toString()}`, { signal });
-    const contentType = res.headers.get('content-type') || '';
-    if (res.ok && contentType.includes('application/json')) {
-      return (await res.json()) as LyricsResponse;
+    // Try Express backend proxy first when running full-stack
+    try {
+      const res = await fetch(`/api/lyrics?${search.toString()}`, { signal });
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
+        return (await res.json()) as LyricsResponse;
+      }
+    } catch (err) {
+      if ((err as Error).name === 'AbortError') throw err;
+      // Static hosting fallback
     }
-  } catch (err) {
-    if ((err as Error).name === 'AbortError') throw err;
-    // Static hosting fallback (GitHub Pages)
   }
 
   return fetchDirectFromLrcLib(params.title, params.artist, params.artistEn, signal);

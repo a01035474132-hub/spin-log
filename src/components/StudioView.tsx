@@ -183,14 +183,14 @@ export function StudioView({
       </div>
 
       {/* RIGHT COLUMN: DIGITAL LINER NOTES & IN-APP LYRICS (7 cols) */}
-      <div className="lg:col-span-7 bg-[#131318] border border-white/[0.08] rounded-2xl p-5 sm:p-6 flex flex-col min-h-[600px]">
+      <div className="lg:col-span-7 bg-[#131318] border border-white/[0.08] rounded-2xl p-5 sm:p-6 flex flex-col lg:min-h-[600px]">
         {/* Album Header */}
         <div className="flex flex-col sm:flex-row gap-4 pb-5 border-b border-white/[0.08]">
           <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-xl shrink-0 border border-white/10 overflow-hidden">
             <AlbumCoverArt album={album} size="mini" />
           </div>
 
-          <div className="flex-1 min-w-0">
+          <div className="flex-1 min-w-0 w-full">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
               <div className="flex items-center gap-2 text-xs text-[#9CA3AF]">
                 <span className="font-mono tabular-nums text-[#E5A93C] font-semibold">
@@ -396,7 +396,7 @@ export function StudioView({
               </div>
 
               {/* Songwriter / Composer / Arranger Credits */}
-              <div className="pt-3 border-t border-white/[0.08] grid grid-cols-3 gap-3 text-xs">
+              <div className="pt-3 border-t border-white/[0.08] grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3 text-xs">
                 <div>
                   <span className="text-[#9CA3AF] block mb-0.5">작사</span>
                   <span className="text-[#F4F4F6] font-medium break-words">
